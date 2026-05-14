@@ -2051,7 +2051,7 @@ export class HeartbeatMonitor {
           try {
             await this.store.appendRunLog(agentId, run.id, {
               timestamp: new Date().toISOString(),
-              taskId: taskId ?? run.taskId ?? "heartbeat",
+              taskId: taskId ?? "heartbeat",
               type: "text",
               text: `Agent memory inclusion mode: ${from} → ${resolvedMemoryMode.mode} (source: ${resolvedMemoryMode.source})`,
             });
