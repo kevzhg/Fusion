@@ -3,12 +3,40 @@ import v8 from "node:v8";
 import { execFile } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
-// `os.freemem()` on macOS only counts truly-free pages and excludes the large
-// "inactive"/cached pool that the OS will reclaim on demand — so total-free
-// reads ~95%+ used on an otherwise-idle machine. `os.availableMemory()` (Node
-// 22+) reports memory the OS considers available, matching Activity Monitor's
-// notion of "used". Fall back to freemem on older runtimes.
+// On macOS, Node's `os.availableMemory()` returns ~free pages only — it
+// excludes the compressed pool and counts a 99%-used machine even when
+// Activity Monitor reads 80%. To match Activity Monitor's "Memory Used"
+// (App + Wired + Compressed), we parse `vm_stat` and cache the result;
+// the sampler refreshes it asynchronously each tick.
+let cachedDarwinMemUsed: number | null = null;
+let darwinRefreshInFlight = false;
+
+function refreshDarwinMemUsed(): void {
+  if (process.platform !== "darwin" || darwinRefreshInFlight) return;
+  darwinRefreshInFlight = true;
+  execFile("vm_stat", { encoding: "utf8" }, (err, out) => {
+    darwinRefreshInFlight = false;
+    if (err || !out) return;
+    const pageSizeMatch = out.match(/page size of (\d+) bytes/);
+    const pageSize = pageSizeMatch ? Number(pageSizeMatch[1]) : 4096;
+    const read = (label: string): number | null => {
+      const re = new RegExp(`${label}:\\s+(\\d+)\\.`);
+      const m = out.match(re);
+      return m ? Number(m[1]) : null;
+    };
+    const wired = read("Pages wired down");
+    const active = read("Pages active");
+    const compressed = read("Pages occupied by compressor");
+    if (wired === null || active === null || compressed === null) return;
+    cachedDarwinMemUsed = (wired + active + compressed) * pageSize;
+  });
+}
+
 function getAvailableMemory(): number {
+  if (process.platform === "darwin" && cachedDarwinMemUsed !== null) {
+    const avail = os.totalmem() - cachedDarwinMemUsed;
+    if (Number.isFinite(avail) && avail >= 0) return avail;
+  }
   const fn = (os as unknown as { availableMemory?: () => number }).availableMemory;
   if (typeof fn === "function") {
     try {
@@ -256,6 +284,7 @@ export class DashboardTUI {
 
   /** Sample process memory + CPU% in-place. Called from the sampler timer. */
   sampleSystemStats(): void {
+    refreshDarwinMemUsed();
     const mem = process.memoryUsage();
     const heapStats = v8.getHeapStatistics();
     const now = Date.now();
