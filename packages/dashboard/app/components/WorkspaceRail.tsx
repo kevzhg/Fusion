@@ -2,7 +2,7 @@ import "./WorkspaceRail.css";
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import type { Task, TaskDetail, WorkspaceCandidateItem, WorkspaceCandidateStatus } from "@fusion/core";
 import { isColumn } from "@fusion/core";
-import { convertWorkspaceCandidate, fetchWorkspaceCandidates, pullWorkspaceCandidates, updateWorkspaceCandidateStatus, type WorkspacePullResult } from "../api";
+import { convertWorkspaceCandidate, fetchWorkspaceCandidates, refreshWorkspaceCandidateSources, seedWorkspaceCandidate, updateWorkspaceCandidateStatus } from "../api";
 
 type WorkspaceRailProps = {
   tasks: Task[];
@@ -95,7 +95,6 @@ export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode, projectId, 
   const [candidates, setCandidates] = useState<WorkspaceCandidateItem[]>([]);
   const [candidateError, setCandidateError] = useState<string | null>(null);
   const [candidateBusyId, setCandidateBusyId] = useState<string | null>(null);
-  const [pullResult, setPullResult] = useState<WorkspacePullResult | null>(null);
   const workspaceTasks = sortWorkspaceTasks(tasks).slice(0, MAX_WORKSPACE_TASKS);
   const trimmedComposerValue = composerValue.trim();
   const canStartPlanning = Boolean(onPlanningMode && trimmedComposerValue);
@@ -139,15 +138,27 @@ export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode, projectId, 
     }
   }, [loadCandidates, onCandidatesChanged, projectId]);
 
-  const handlePullCandidates = useCallback(async () => {
+  const handleRefreshSources = useCallback(async () => {
     try {
-      setCandidateBusyId("pull");
-      setCandidateError(null);
-      const result = await pullWorkspaceCandidates("manual", projectId);
-      setPullResult(result);
+      setCandidateBusyId("refresh-sources");
+      const response = await refreshWorkspaceCandidateSources(projectId);
+      const warnings = response.results.flatMap((result) => result.warnings);
+      setCandidateError(warnings.length > 0 ? warnings.join(" ") : null);
       await loadCandidates();
     } catch (error) {
-      setCandidateError(error instanceof Error ? error.message : "Failed to import workspace candidates");
+      setCandidateError(error instanceof Error ? error.message : "Failed to refresh workspace sources");
+    } finally {
+      setCandidateBusyId(null);
+    }
+  }, [loadCandidates, projectId]);
+
+  const handleSeedCandidate = useCallback(async () => {
+    try {
+      setCandidateBusyId("seed");
+      await seedWorkspaceCandidate(projectId);
+      await loadCandidates();
+    } catch (error) {
+      setCandidateError(error instanceof Error ? error.message : "Failed to seed workspace candidate");
     } finally {
       setCandidateBusyId(null);
     }
@@ -205,22 +216,26 @@ export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode, projectId, 
       <section className="workspace-candidates" aria-label="External candidate triage inbox">
         <div className="workspace-candidates__heading-row">
           <h3 className="workspace-candidates__title">External triage</h3>
-          <button
-            type="button"
-            className="btn btn-sm workspace-candidates__pull"
-            onClick={handlePullCandidates}
-            disabled={candidateBusyId === "pull"}
-            data-testid="workspace-candidates-pull"
-          >
-            {candidateBusyId === "pull" ? "Importing…" : "Import items"}
-          </button>
+          <div className="workspace-candidates__source-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary workspace-candidates__refresh"
+              onClick={handleRefreshSources}
+              disabled={candidateBusyId === "refresh-sources"}
+            >
+              Refresh sources
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary workspace-candidates__seed"
+              onClick={handleSeedCandidate}
+              disabled={candidateBusyId === "seed"}
+            >
+              Seed demo
+            </button>
+          </div>
         </div>
         <p className="workspace-candidates__hint">Review external messages/cards before sending them into Fusion.</p>
-        {pullResult && !candidateError ? (
-          <p className="workspace-candidates__pull-result">
-            Imported {pullResult.created} new · {pullResult.skipped} already present ({pullResult.connectorLabel})
-          </p>
-        ) : null}
         {candidateError ? <p className="workspace-candidates__error" role="alert">{candidateError}</p> : null}
         {candidates.length > 0 ? (
           <ul className="workspace-candidates__list">
