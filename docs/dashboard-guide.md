@@ -47,7 +47,7 @@ Board view is the kanban surface for day-to-day operation.
 
 Features:
 
-- Left-side **Workspace** rail that surfaces existing Fusion tasks next to the kanban board, with status, ownership, and recency signals; selecting a Workspace task opens the same task detail flow as task cards without a page reload
+- Left-side **Workspace** rail that surfaces existing Fusion tasks next to the kanban board, with status, ownership, and recency signals; selecting a Workspace task opens the same task detail flow as task cards without a page reload. The rail also includes a compact composer for natural-language task capture (for example, “make a task for …”) that opens guided planning when the request needs shaping.
 - Drag-and-drop between lifecycle columns
 - Search/filter tasks (including working-branch and base-branch dropdown filters with explicit **No working branch** / **No base branch** options)
 - Working-branch and base-branch filter selections are persisted per project and restored across refresh/navigation

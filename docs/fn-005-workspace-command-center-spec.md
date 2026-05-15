@@ -1,6 +1,6 @@
 # FN-005 — Workspace Command Center (Technical Spec)
 
-**Status:** Spec / feasibility from FN-005; phase 1 implementation (FN-013) has shipped the board-adjacent Workspace rail for existing Fusion tasks only.
+**Status:** Spec / feasibility from FN-005; phase 1 implementation (FN-013) shipped the board-adjacent Workspace rail for existing Fusion tasks, and phase 2 (FN-014) added a compact Workspace composer that seeds guided planning for natural-language task capture.
 **Author:** Fusion (FN-005 agent)
 **Date:** 2026-05-14
 **Size:** M (spec); follow-on build is L–XL split across phases.
@@ -77,11 +77,11 @@ Findings:
 - `PlanningModeModal.tsx` (~3.1k LOC) is the full planning experience and
   already drives the "create-task from chat" flow end-to-end.
 
-**Conclusion:** Do **not** build a new chat stack. The Workspace composer
-embeds `QuickChatFAB` in an inline (non-FAB) mode plus a one-button "start
-planning" affordance that opens `PlanningModeModal` pre-seeded with whatever
-the user typed (or the candidate item selected). Both already exist and are
-battle-tested.
+**Conclusion:** Do **not** build a new chat stack. The shipped phase-2 Workspace
+composer starts with the existing `PlanningModeModal` path: the rail textarea
+pre-seeds guided planning so ambiguous natural-language task requests are
+clarified before creation. A future inline `QuickChatFAB` variant can deepen the
+same surface without replacing the planning APIs.
 
 ## 3. Architecture (MVP)
 
@@ -236,10 +236,11 @@ All three credentials live in `packages/core/src/global-settings.ts`
   source.
 - `WorkspaceCandidateCard.tsx` — single external item with actions:
   `Approve → task`, `Dismiss`, `Snooze 1h/today/week`, `Open source`.
-- `WorkspaceComposer.tsx` — embeds `QuickChatFAB` in an inline mode (new
-  prop `variant="rail"` on `QuickChatFAB`, no FAB chrome, no positioning) +
-  a `Start planning` button that opens `PlanningModeModal` with the typed
-  text pre-seeded as `initialPlan`.
+- `WorkspaceComposer.tsx` / current `WorkspaceRail` composer — compact rail UI
+  for natural-language task capture. The shipped phase-2 version opens
+  `PlanningModeModal` with the typed prompt; future work can replace the inline
+  body with a `QuickChatFAB` rail variant without changing the task-planning
+  handoff.
 
 ### 6.3 Filter / grouping affordances
 
