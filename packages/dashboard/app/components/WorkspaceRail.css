@@ -45,6 +45,72 @@
   line-height: 1.4;
 }
 
+.workspace-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.workspace-composer__heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.workspace-composer__title {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+
+.workspace-composer__badge {
+  flex: 0 0 auto;
+  padding: calc(var(--space-xs) / 2) var(--space-xs);
+  color: var(--todo);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.workspace-composer__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.workspace-composer__input {
+  width: 100%;
+  min-height: 4.75rem;
+  padding: var(--space-sm);
+  resize: vertical;
+  color: var(--text);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.workspace-composer__input:focus {
+  border-color: var(--todo);
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.workspace-composer__submit {
+  align-self: flex-end;
+}
+
 .workspace-rail__list {
   display: flex;
   flex: 1;

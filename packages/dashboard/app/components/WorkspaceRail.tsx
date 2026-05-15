@@ -1,10 +1,12 @@
 import "./WorkspaceRail.css";
+import { useCallback, useState, type KeyboardEvent } from "react";
 import type { Task, TaskDetail } from "@fusion/core";
 import { isColumn } from "@fusion/core";
 
 type WorkspaceRailProps = {
   tasks: Task[];
   onOpenDetail: (task: Task | TaskDetail) => void;
+  onPlanningMode?: (initialPlan: string) => void;
 };
 
 const COLUMN_LABELS: Record<string, string> = {
@@ -77,8 +79,23 @@ function sortWorkspaceTasks(tasks: Task[]): Task[] {
   });
 }
 
-export function WorkspaceRail({ tasks, onOpenDetail }: WorkspaceRailProps) {
+export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode }: WorkspaceRailProps) {
+  const [composerValue, setComposerValue] = useState("");
   const workspaceTasks = sortWorkspaceTasks(tasks).slice(0, MAX_WORKSPACE_TASKS);
+  const trimmedComposerValue = composerValue.trim();
+  const canStartPlanning = Boolean(onPlanningMode && trimmedComposerValue);
+
+  const handleStartPlanning = useCallback(() => {
+    if (!onPlanningMode || !trimmedComposerValue) return;
+    onPlanningMode(trimmedComposerValue);
+    setComposerValue("");
+  }, [onPlanningMode, trimmedComposerValue]);
+
+  const handleComposerKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    handleStartPlanning();
+  }, [handleStartPlanning]);
 
   return (
     <aside className="workspace-rail" aria-label="Workspace">
@@ -87,6 +104,35 @@ export function WorkspaceRail({ tasks, onOpenDetail }: WorkspaceRailProps) {
         <h2 className="workspace-rail__title">Fusion work</h2>
         <p className="workspace-rail__subtitle">Existing tasks surfaced alongside the board.</p>
       </div>
+
+      <section className="workspace-composer" aria-label="Workspace task composer">
+        <div className="workspace-composer__heading-row">
+          <h3 className="workspace-composer__title">Capture work</h3>
+          <span className="workspace-composer__badge">Planning</span>
+        </div>
+        <p className="workspace-composer__hint">
+          Try “make a task for …”. Ambiguous ideas open the guided planner before creating a task.
+        </p>
+        <textarea
+          className="workspace-composer__input"
+          value={composerValue}
+          onChange={(event) => setComposerValue(event.target.value)}
+          onKeyDown={handleComposerKeyDown}
+          placeholder="Make a task for…"
+          rows={3}
+          aria-label="Describe work to plan"
+          data-testid="workspace-composer-input"
+        />
+        <button
+          type="button"
+          className="btn btn-sm workspace-composer__submit"
+          onClick={handleStartPlanning}
+          disabled={!canStartPlanning}
+          data-testid="workspace-composer-start"
+        >
+          Start task chat
+        </button>
+      </section>
 
       {workspaceTasks.length > 0 ? (
         <ul className="workspace-rail__list" aria-label="Workspace tasks">

@@ -185,6 +185,34 @@ describe("Board", () => {
     expect(screen.getByRole("button", { name: /Open FN-001: Build workspace shell/ })).toBeDefined();
     expect(screen.getByText("In progress")).toBeDefined();
     expect(screen.getByText("Agent agent-kev")).toBeDefined();
+    expect(screen.getByRole("region", { name: "Workspace task composer" })).toBeDefined();
+    expect(screen.getByText(/Try “make a task for/)).toBeDefined();
+  });
+
+  it("starts guided task creation from the Workspace composer", () => {
+    const onPlanningMode = vi.fn();
+    renderBoard({ onPlanningMode });
+
+    const input = screen.getByTestId("workspace-composer-input") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "make a task for improving onboarding" } });
+    fireEvent.click(screen.getByTestId("workspace-composer-start"));
+
+    expect(onPlanningMode).toHaveBeenCalledTimes(1);
+    expect(onPlanningMode).toHaveBeenCalledWith("make a task for improving onboarding");
+    expect(input.value).toBe("");
+  });
+
+  it("submits the Workspace composer with Enter while preserving Shift+Enter for new lines", () => {
+    const onPlanningMode = vi.fn();
+    renderBoard({ onPlanningMode });
+
+    const input = screen.getByTestId("workspace-composer-input") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "clarify this ambiguous task" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(onPlanningMode).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onPlanningMode).toHaveBeenCalledWith("clarify this ambiguous task");
   });
 
   it("opens an existing Workspace task using the existing detail handler", () => {
