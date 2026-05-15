@@ -4,6 +4,12 @@
 
 Fusion uses multiple agent roles for planning, execution, review, and merge workflows.
 
+## Executor Run Context Correlation
+
+Executor task runs attach a synthetic `runContext` (`exec-<taskId>-...`) to task log mutations so operators can trace which agent/run produced each entry. The executor may run multiple tasks concurrently, so this context must be treated as per-async-execution state rather than mutable process-wide state. If task logs ever show a `runContext.runId` containing a different task ID, treat it as a regression in executor context propagation.
+
+When an executor session ends without an explicit `fn_task_done`, the engine retries with a fresh session up to the configured retry budget. If retries are exhausted, the task is marked `failed` and either requeued to `todo` with an explicit log entry or moved to `in-review` for inspection after the requeue budget is exhausted.
+
 ## Interactive CLI Chat
 
 Use `fn chat` to message an agent from your terminal.
