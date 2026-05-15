@@ -495,8 +495,9 @@ describe("ProjectCard", () => {
 
     // Should show the health's lastActivityAt formatted (shows as date since it's > 7 days ago)
     expect(screen.getByText(/Last activity:/)).toBeDefined();
-    // The formatted date should show (1/15/2026 format in US locale)
-    expect(screen.getByText(/1\//)).toBeDefined();
+    // Date separators differ by locale (e.g. "1/15/2026" en-US, "2026-01-15" en-CA);
+    // the year is invariant, so assert that.
+    expect(screen.getByText(/2026/)).toBeDefined();
   });
 
   describe("mobile responsive structure", () => {
