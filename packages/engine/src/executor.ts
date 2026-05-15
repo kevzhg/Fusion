@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { exec, execSync } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -83,7 +84,7 @@ import {
   createTaskCreateTool as sharedCreateTaskCreateTool,
   createTaskDocumentReadTool as sharedCreateTaskDocumentReadTool,
   createTaskDocumentWriteTool as sharedCreateTaskDocumentWriteTool,
-  createTaskLogTool as sharedCreateTaskLogTool,
+  createTaskLogToolWithContext as sharedCreateTaskLogToolWithContext,
 } from "./agent-tools.js";
 import { getTaskCompletionBlockerForStore } from "./task-completion.js";
 import {
@@ -900,8 +901,18 @@ export class TaskExecutor {
   private tokenCapDetector = new TokenCapDetector();
   private _modelRegistry?: ModelRegistry;
   private _approvalRequestStore?: ApprovalRequestStore;
-  /** Current run context for mutation correlation. Set at execute() start, cleared in finally. */
-  private currentRunContext: RunMutationContext | undefined;
+  /** Per-async-execution run context for mutation correlation. */
+  private readonly runContextStorage = new AsyncLocalStorage<RunMutationContext>();
+
+  private get currentRunContext(): RunMutationContext | undefined {
+    return this.runContextStorage.getStore();
+  }
+
+  private set currentRunContext(context: RunMutationContext | undefined) {
+    if (context) {
+      this.runContextStorage.enterWith(context);
+    }
+  }
 
   private get modelRegistry(): ModelRegistry {
     if (!this._modelRegistry) {
@@ -2379,10 +2390,11 @@ export class TaskExecutor {
     // Construct run context for mutation correlation
     // Use a synthetic correlation ID: task ID + timestamp + random suffix
     const syntheticRunId = generateSyntheticRunId("exec", task.id);
-    this.currentRunContext = {
+    const runContext: RunMutationContext = {
       runId: syntheticRunId,
       agentId: task.assignedAgentId ?? "executor",
     };
+    this.runContextStorage.enterWith(runContext);
 
     // Build engine run context for audit instrumentation (FN-1404)
     const engineRunContext: EngineRunContext = {
@@ -4120,9 +4132,6 @@ export class TaskExecutor {
       }
 
       this.executing.delete(task.id);
-      // Clear run context at end of execute() lifecycle
-      this.currentRunContext = undefined;
-
       // Terminate all spawned child agents on ALL exit paths.
       // This must run here (in the outer finally) rather than only in agentWork's
       // finally block, because failures during worktree creation or before
@@ -4343,7 +4352,7 @@ export class TaskExecutor {
   }
 
   private createTaskLogTool(taskId: string): ToolDefinition {
-    return sharedCreateTaskLogTool(this.store, taskId);
+    return sharedCreateTaskLogToolWithContext(this.store, taskId, this.currentRunContext);
   }
 
   private createTaskCreateTool(): ToolDefinition {

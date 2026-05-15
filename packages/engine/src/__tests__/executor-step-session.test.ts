@@ -67,6 +67,107 @@ describe("Workflow Steps Execution", () => {
     }) as any);
   }
 
+  it("isolates runContext metadata across concurrent task executions", async () => {
+    const store = createMockStore();
+    const tasks = new Map<string, Task>([
+      ["FN-101", {
+        id: "FN-101",
+        title: "Task A",
+        description: "Task A",
+        column: "in-progress",
+        dependencies: [],
+        steps: [{ name: "Preflight", status: "in-progress" }],
+        currentStep: 0,
+        log: [],
+        prompt: "# test\n## Steps\n### Step 0: Preflight\n- [ ] check",
+        worktree: "/tmp/test/.worktrees/task-a",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      } as Task],
+      ["FN-102", {
+        id: "FN-102",
+        title: "Task B",
+        description: "Task B",
+        column: "in-progress",
+        dependencies: [],
+        steps: [{ name: "Preflight", status: "in-progress" }],
+        currentStep: 0,
+        log: [],
+        prompt: "# test\n## Steps\n### Step 0: Preflight\n- [ ] check",
+        worktree: "/tmp/test/.worktrees/task-b",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      } as Task],
+    ]);
+    store.getTask.mockImplementation(async (taskId: string) => tasks.get(taskId));
+    store.updateTask.mockImplementation(async (taskId: string, updates: Partial<Task>) => {
+      const current = tasks.get(taskId)!;
+      const next = { ...current, ...updates } as Task;
+      tasks.set(taskId, next);
+      return next;
+    });
+    store.updateStep.mockImplementation(async (taskId: string, stepIndex: number, status: any) => {
+      const current = tasks.get(taskId)!;
+      const steps = current.steps.map((step, index) => index === stepIndex ? { ...step, status } : step);
+      const next = { ...current, steps } as Task;
+      tasks.set(taskId, next);
+      return next;
+    });
+
+    const logEntries: Array<{ taskId: string; message: string; context?: { runId?: string; agentId?: string } }> = [];
+    store.logEntry.mockImplementation(async (taskId: string, message: string, _details?: string, context?: { runId?: string; agentId?: string }) => {
+      logEntries.push({ taskId, message, context });
+    });
+
+    let releaseTaskA!: () => void;
+    const taskABlocked = new Promise<void>((resolve) => { releaseTaskA = resolve; });
+    let taskAWaiting!: () => void;
+    const taskAWaitingForRelease = new Promise<void>((resolve) => { taskAWaiting = resolve; });
+
+    mockedCreateFnAgent.mockImplementation((async (opts: any) => {
+      const customTools = opts.customTools || [];
+      const taskLogTool = customTools.find((t: any) => t.name === "fn_task_log");
+      const taskDoneTool = customTools.find((t: any) => t.name === "fn_task_done");
+      const isTaskA = opts.taskId === "FN-101";
+      return {
+        session: {
+          prompt: vi.fn().mockImplementation(async () => {
+            if (isTaskA) {
+              taskAWaiting();
+              await taskABlocked;
+            } else {
+              await taskAWaitingForRelease;
+            }
+            await taskLogTool?.execute("tool-log", { message: `agent log ${isTaskA ? "A" : "B"}` });
+            await taskDoneTool?.execute("tool-done", { summary: `done ${isTaskA ? "A" : "B"}` });
+          }),
+          dispose: vi.fn(),
+          subscribe: vi.fn(),
+          on: vi.fn(),
+          sessionManager: { getLeafId: vi.fn().mockReturnValue("leaf-1") },
+          state: {},
+        },
+      };
+    }) as any);
+
+    const executor = new TaskExecutor(store, "/tmp/test");
+    const taskAPromise = executor.execute(tasks.get("FN-101")!);
+    await taskAWaitingForRelease;
+    const taskBPromise = executor.execute(tasks.get("FN-102")!);
+    await new Promise((resolve) => setImmediate(resolve));
+    releaseTaskA();
+    await Promise.all([taskAPromise, taskBPromise]);
+
+    const contextualLogs = logEntries.filter((entry) => entry.context?.runId);
+    expect(contextualLogs.length).toBeGreaterThan(0);
+    for (const entry of contextualLogs) {
+      expect(entry.context?.agentId).toBe("executor");
+      expect(entry.context?.runId).toContain(entry.taskId);
+    }
+    expect(contextualLogs.some((entry) => entry.taskId === "FN-101" && entry.context?.runId?.includes("FN-102"))).toBe(false);
+    expect(contextualLogs.some((entry) => entry.taskId === "FN-102" && entry.context?.runId?.includes("FN-101"))).toBe(false);
+  });
+
   it("requeues to todo after 3 retries when the agent exits without calling fn_task_done", async () => {
     const store = createMockStore();
     store.getTask.mockResolvedValue({
