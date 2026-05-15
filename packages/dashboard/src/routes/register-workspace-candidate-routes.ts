@@ -1,5 +1,5 @@
-import type { WorkspaceCandidateStatus, WorkspaceCandidateCreateInput, WorkspaceConnectorConfig } from "@fusion/core";
-import { WORKSPACE_CANDIDATE_STATUSES, isColumn } from "@fusion/core";
+import type { WorkspaceCandidateStatus, WorkspaceCandidateCreateInput, WorkspaceConnectorConfig, WorkspaceExternalSourceProvider, WorkspaceSourceMockItem } from "@fusion/core";
+import { WORKSPACE_CANDIDATE_STATUSES, WORKSPACE_EXTERNAL_SOURCE_PROVIDERS, createWorkspaceSourceAdapters, getWorkspaceSourceAdapter, isColumn } from "@fusion/core";
 import { badRequest, notFound, rethrowAsApiError } from "../api-error.js";
 import { fetchManualConnectorItems, MANUAL_CONNECTOR_PROVIDER } from "../connectors/manual-connector.js";
 import type { ApiRoutesContext } from "./types.js";
@@ -100,6 +100,54 @@ export function registerWorkspaceCandidateRoutes(ctx: ApiRoutesContext): void {
       res.status(201).json(created);
     } catch (error) {
       rethrowAsApiError(error, "Failed to seed workspace candidate");
+    }
+  });
+
+  router.get("/workspace/candidates/sources", async (_req, res) => {
+    try {
+      const adapters = createWorkspaceSourceAdapters();
+      res.json(adapters.map((adapter) => ({
+        provider: adapter.provider,
+        label: adapter.label,
+        configured: adapter.isConfigured({}),
+      })));
+    } catch (error) {
+      rethrowAsApiError(error, "Failed to list workspace candidate sources");
+    }
+  });
+
+  router.post("/workspace/candidates/sources/refresh", async (req, res) => {
+    try {
+      const payload = req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {};
+      const store = await ctx.getScopedStore(req);
+      const adapters = createWorkspaceSourceAdapters();
+      const mockItemsByProvider = payload.mockItemsByProvider && typeof payload.mockItemsByProvider === "object"
+        ? payload.mockItemsByProvider as Record<string, unknown>
+        : {};
+      const results = [];
+      for (const adapter of adapters) {
+        const result = await adapter.refresh({ mockItems: parseMockItems(mockItemsByProvider[adapter.provider]) });
+        const candidates = result.candidates.map((candidate) => store.createWorkspaceCandidate(candidate));
+        results.push({ ...result, candidates, importedCount: candidates.length });
+      }
+      res.json({ results });
+    } catch (error) {
+      rethrowAsApiError(error, "Failed to refresh workspace candidate sources");
+    }
+  });
+
+  router.post("/workspace/candidates/sources/:provider/refresh", async (req, res) => {
+    try {
+      const provider = parseSourceProvider(req.params.provider);
+      const adapter = getWorkspaceSourceAdapter(provider);
+      if (!adapter) throw badRequest(`Unsupported workspace source provider: ${provider}`);
+      const payload = req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {};
+      const result = await adapter.refresh({ mockItems: parseMockItems(payload.mockItems) });
+      const store = await ctx.getScopedStore(req);
+      const candidates = result.candidates.map((candidate) => store.createWorkspaceCandidate(candidate));
+      res.json({ ...result, candidates, importedCount: candidates.length });
+    } catch (error) {
+      rethrowAsApiError(error, "Failed to refresh workspace candidate source");
     }
   });
 
