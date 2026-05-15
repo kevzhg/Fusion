@@ -1,0 +1,22 @@
+.board-freshness-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-md);
+  padding: 0 var(--space-lg) var(--space-sm);
+}
+
+.board-freshness-status {
+  min-height: 1em;
+  flex: 1;
+  text-align: right;
+}
+
+.board-freshness-message {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.board-refresh-button {
+  flex: 0 0 auto;
+}

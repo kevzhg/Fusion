@@ -80,16 +80,22 @@ export interface UseTasksOptions {
   /**
    * When false, disables SSE live-update subscription to free browser
    * HTTP/1.1 connection slots for other operations (e.g., mission detail fetches).
-   * Initial fetch and visibility-change refresh remain active regardless.
+   * Initial fetch, polling, and visibility-change refresh remain active regardless.
    * Defaults to true.
    */
   sseEnabled?: boolean;
+  /**
+   * Interval for foreground task polling fallback. Defaults to 10 seconds.
+   * Set to 0 to disable periodic polling in tests or specialized views.
+   */
+  pollingIntervalMs?: number;
 }
 
 export function useTasks(options?: UseTasksOptions) {
   const projectId = options?.projectId;
   const searchQuery = options?.searchQuery;
   const sseEnabled = options?.sseEnabled ?? true;
+  const pollingIntervalMs = options?.pollingIntervalMs ?? 10_000;
   const [tasks, setTasks] = useState<Task[]>([]);
   // Once the user expands the archived column, we keep including archived tasks
   // in subsequent refreshes for the lifetime of this hook instance.
@@ -200,6 +206,23 @@ export function useTasks(options?: UseTasksOptions) {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [refreshTasks]);
+
+  // Foreground polling fallback keeps the board fresh even if SSE is unavailable,
+  // blocked by a browser/proxy, or misses an update during a reconnect gap.
+  useEffect(() => {
+    if (pollingIntervalMs <= 0) return;
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+      void refreshTasksRef.current();
+    }, pollingIntervalMs);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [pollingIntervalMs]);
 
   // SSE live updates
   // Note: SSE events from stale project contexts are ignored via projectContextVersionRef.
@@ -497,5 +520,5 @@ export function useTasks(options?: UseTasksOptions) {
     lastFetchTimeMs.current = Date.now();
   }, []);
 
-  return { tasks, createTask, moveTask, pauseTask, unpauseTask, deleteTask, mergeTask, retryTask, resetTask, duplicateTask, updateTask, archiveTask, unarchiveTask, archiveAllDone, loadArchivedTasks, includeArchived, ingestCreatedTasks, lastFetchTimeMs: lastFetchTimeMs.current };
+  return { tasks, createTask, moveTask, pauseTask, unpauseTask, deleteTask, mergeTask, retryTask, resetTask, duplicateTask, updateTask, archiveTask, unarchiveTask, archiveAllDone, loadArchivedTasks, includeArchived, ingestCreatedTasks, refreshTasks, lastFetchTimeMs: lastFetchTimeMs.current };
 }

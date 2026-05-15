@@ -84,6 +84,35 @@ describe("Board", () => {
     expect(main.id).toBe("board");
   });
 
+  it("refreshes board data without a full page reload when the refresh control is clicked", async () => {
+    const onRefreshTasks = vi.fn().mockResolvedValue(undefined);
+    renderBoard({ onRefreshTasks });
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh board tasks" }));
+
+    expect(onRefreshTasks).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Board updated")).toBeDefined();
+  });
+
+  it("shows a subtle freshness notice when new tasks arrive", async () => {
+    const { rerender } = renderBoard({ tasks: [] });
+    const newTask = {
+      id: "FN-NEW",
+      description: "External task",
+      column: "triage",
+      dependencies: [],
+      steps: [],
+      currentStep: 0,
+      log: [],
+      createdAt: "2024-01-01T00:00:00.000Z",
+      updatedAt: "2024-01-01T00:00:00.000Z",
+    } as Task;
+
+    rerender(<Board {...createBoardProps({ tasks: [newTask] })} />);
+
+    expect(await screen.findByText("Board updated")).toBeDefined();
+  });
+
   it("FN-4380: does not eagerly fetch GitHub badge status on board mount", () => {
     vi.useFakeTimers();
     try {

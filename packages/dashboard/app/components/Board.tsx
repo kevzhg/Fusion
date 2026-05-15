@@ -1,3 +1,4 @@
+import "./Board.css";
 import type { Task, TaskDetail, Column as ColumnType, TaskCreateInput, GithubIssueAction } from "@fusion/core";
 import { COLUMNS, DEFAULT_COLUMN, isColumn } from "@fusion/core";
 import { sortTasksForDisplayColumn } from "./taskSorting";
@@ -31,6 +32,8 @@ interface BoardProps {
   onArchiveAllDone?: () => Promise<Task[]>;
   /** Lazy-load archived tasks. Called the first time the user expands the archived column. */
   onLoadArchivedTasks?: () => Promise<void>;
+  /** Refresh board task data without a full-page browser reload. */
+  onRefreshTasks?: () => Promise<void>;
   searchQuery?: string;
   availableModels?: ModelInfo[];
   /**
@@ -72,8 +75,12 @@ function areWorkflowNameLookupsEqual(previous: ReadonlyMap<string, string>, next
   return true;
 }
 
-export function Board({ tasks, projectId, maxConcurrent, onMoveTask, onPauseTask, onOpenDetail, addToast, onQuickCreate, onNewTask, autoMerge, onToggleAutoMerge, globalPaused, onUpdateTask, onRetryTask, onArchiveTask, onUnarchiveTask, onDeleteTask, onArchiveAllDone, onLoadArchivedTasks, searchQuery = "", availableModels, onPlanningMode, onSubtaskBreakdown, onOpenDetailWithTab, favoriteProviders, favoriteModels, onToggleFavorite, onToggleModelFavorite, taskStuckTimeoutMs, onOpenMission, staleHighFanoutBlockerAgeThresholdMs, lastFetchTimeMs }: BoardProps) {
+export function Board({ tasks, projectId, maxConcurrent, onMoveTask, onPauseTask, onOpenDetail, addToast, onQuickCreate, onNewTask, autoMerge, onToggleAutoMerge, globalPaused, onUpdateTask, onRetryTask, onArchiveTask, onUnarchiveTask, onDeleteTask, onArchiveAllDone, onLoadArchivedTasks, onRefreshTasks, searchQuery = "", availableModels, onPlanningMode, onSubtaskBreakdown, onOpenDetailWithTab, favoriteProviders, favoriteModels, onToggleFavorite, onToggleModelFavorite, taskStuckTimeoutMs, onOpenMission, staleHighFanoutBlockerAgeThresholdMs, lastFetchTimeMs }: BoardProps) {
   const [archivedCollapsed, setArchivedCollapsed] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [freshnessMessage, setFreshnessMessage] = useState<string | null>(null);
+  const freshnessTimerRef = useRef<number | undefined>(undefined);
+  const previousTaskIdsRef = useRef<Set<string> | undefined>(undefined);
   const archivedLoadedRef = useRef(false);
   const [workflowStepNameLookup, setWorkflowStepNameLookup] = useState<ReadonlyMap<string, string>>(EMPTY_WORKFLOW_STEP_NAME_LOOKUP);
   const blockerFanoutMap = useBlockerFanout(tasks, {
@@ -89,6 +96,50 @@ export function Board({ tasks, projectId, maxConcurrent, onMoveTask, onPauseTask
     done: [],
     archived: [],
   });
+
+  const showFreshnessMessage = useCallback((message: string) => {
+    setFreshnessMessage(message);
+    if (freshnessTimerRef.current !== undefined) {
+      window.clearTimeout(freshnessTimerRef.current);
+    }
+    freshnessTimerRef.current = window.setTimeout(() => {
+      setFreshnessMessage(null);
+      freshnessTimerRef.current = undefined;
+    }, 2500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (freshnessTimerRef.current !== undefined) {
+        window.clearTimeout(freshnessTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleRefreshTasks = useCallback(async () => {
+    if (!onRefreshTasks || isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await onRefreshTasks();
+      showFreshnessMessage("Board updated");
+    } catch {
+      addToast("Failed to refresh board", "error");
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [addToast, isRefreshing, onRefreshTasks, showFreshnessMessage]);
+
+  useEffect(() => {
+    const nextTaskIds = new Set(tasks.map((task) => task.id));
+    const previousTaskIds = previousTaskIdsRef.current;
+    previousTaskIdsRef.current = nextTaskIds;
+
+    if (!previousTaskIds) return;
+    const hasNewTask = tasks.some((task) => !previousTaskIds.has(task.id));
+    if (hasNewTask) {
+      showFreshnessMessage("Board updated");
+    }
+  }, [showFreshnessMessage, tasks]);
 
   const handleToggleArchivedCollapse = useCallback(() => {
     setArchivedCollapsed((current) => {
@@ -163,6 +214,22 @@ export function Board({ tasks, projectId, maxConcurrent, onMoveTask, onPauseTask
 
   return (
     <>
+      <div className="board-freshness-bar" aria-live="polite">
+        <div className="board-freshness-status">
+          {freshnessMessage ? <span className="board-freshness-message">{freshnessMessage}</span> : null}
+        </div>
+        {onRefreshTasks ? (
+          <button
+            type="button"
+            className="btn btn-sm board-refresh-button"
+            onClick={handleRefreshTasks}
+            disabled={isRefreshing}
+            aria-label="Refresh board tasks"
+          >
+            {isRefreshing ? "Refreshing…" : "Refresh"}
+          </button>
+        ) : null}
+      </div>
       <main className="board" id="board">
         {COLUMNS.map((col) => (
           <Column

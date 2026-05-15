@@ -1317,6 +1317,51 @@ describe("useTasks", () => {
     });
   });
 
+  describe("polling fallback", () => {
+    it("periodically refetches visible board data so externally-created tasks appear even without SSE", async () => {
+      vi.useFakeTimers();
+      const initialTasks = [createMockTask({ id: "FN-001" })];
+      const refreshedTasks = [
+        createMockTask({ id: "FN-001" }),
+        createMockTask({ id: "FN-002", description: "Created elsewhere" }),
+      ];
+      mockFetchTasks.mockResolvedValueOnce(initialTasks).mockResolvedValueOnce(refreshedTasks);
+
+      const { result } = renderHook(() => useTasks({ sseEnabled: false, pollingIntervalMs: 1000 }));
+
+      await act(async () => {
+        await flushPromises();
+      });
+      expect(result.current.tasks.map((task) => task.id)).toEqual(["FN-001"]);
+
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+        await flushPromises();
+      });
+
+      expect(result.current.tasks.map((task) => task.id)).toEqual(["FN-001", "FN-002"]);
+      expect(mockFetchTasks).toHaveBeenCalledTimes(2);
+    });
+
+    it("exposes a manual refresh function for board controls", async () => {
+      const initialTasks = [createMockTask({ id: "FN-001" })];
+      const refreshedTasks = [createMockTask({ id: "FN-003", description: "Manual refresh result" })];
+      mockFetchTasks.mockResolvedValueOnce(initialTasks).mockResolvedValueOnce(refreshedTasks);
+
+      const { result } = renderHook(() => useTasks({ pollingIntervalMs: 0 }));
+
+      await waitFor(() => {
+        expect(result.current.tasks.map((task) => task.id)).toEqual(["FN-001"]);
+      });
+
+      await act(async () => {
+        await result.current.refreshTasks();
+      });
+
+      expect(result.current.tasks.map((task) => task.id)).toEqual(["FN-003"]);
+    });
+  });
+
   describe("visibility change", () => {
     let originalVisibilityState: PropertyDescriptor | undefined;
 
