@@ -7,6 +7,8 @@ import { commitOrAmendMergeWithFixes, filterStagedGitignoredPaths } from "../mer
 import { mergerLog } from "../logger.js";
 import { DEFAULT_SETTINGS } from "@fusion/core";
 
+const REAL_GIT_TEST_TIMEOUT_MS = 20_000;
+
 function git(dir: string, cmd: string): string {
   return execSync(cmd, { cwd: dir, stdio: "pipe" }).toString().trim();
 }
@@ -44,7 +46,7 @@ describe("filterStagedGitignoredPaths", () => {
 
     const result = await filterStagedGitignoredPaths(dir, "FN-4309");
     expect(result).toEqual({ unstaged: [".fusion/tasks/FN-1/note.md"], remainingStaged: 0 });
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 
   it("unstages gitignored paths including spaces and keeps clean paths staged", async () => {
     const dir = mkRepo();
@@ -66,12 +68,12 @@ describe("filterStagedGitignoredPaths", () => {
 
     const second = await filterStagedGitignoredPaths(dir, "FN-4309");
     expect(second).toEqual({ unstaged: [], remainingStaged: 1 });
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 
   it("returns empty result with empty index", async () => {
     const dir = mkRepo();
     await expect(filterStagedGitignoredPaths(dir, "FN-4309")).resolves.toEqual({ unstaged: [], remainingStaged: 0 });
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 });
 
 describe("commitOrAmendMergeWithFixes gitignored guard", () => {
@@ -105,5 +107,5 @@ describe("commitOrAmendMergeWithFixes gitignored guard", () => {
 
     expect(result).toEqual({ ok: false, reason: "fix-produced-no-content" });
     expect(git(dir, "git diff --cached --name-only").trim()).toBe("");
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 });

@@ -9,6 +9,7 @@ import { TaskExecutor } from "../executor.js";
 
 const hasGit = spawnSync("git", ["--version"], { stdio: "pipe" }).status === 0;
 const describeIfGit = hasGit ? describe : describe.skip;
+const REAL_GIT_TEST_TIMEOUT_MS = 20_000;
 
 function git(repo: string, command: string): string {
   return execSync(command, { cwd: repo, encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }).trim();
@@ -80,5 +81,5 @@ describeIfGit("captureBaseCommitSha (real git)", () => {
 
     const distance = Number(git(repo, `git rev-list --count ${firstBase}..HEAD`));
     expect(distance).toBeGreaterThan(0);
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 });

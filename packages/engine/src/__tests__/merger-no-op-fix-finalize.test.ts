@@ -39,6 +39,8 @@ function assertIsolatedWorkspace(dir: string): void {
   expect(resolve(dir).startsWith(resolve(repoRoot))).toBe(false);
 }
 
+const REAL_GIT_TEST_TIMEOUT_MS = 20_000;
+
 const STUB_SETTINGS = {
   ...DEFAULT_SETTINGS,
   commitAuthorEnabled: false,
@@ -82,7 +84,7 @@ describe("commitOrAmendMergeWithFixes no-op finalize", () => {
     expect(result.ok).toBe(true);
     const committedFiles = git(dir, "git diff --name-only HEAD~1 HEAD").split("\n").filter(Boolean);
     expect(committedFiles).toContain("feature-a.ts");
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 
   it("still refuses real phantom finalize when nothing staged and HEAD belongs to another task", async () => {
     // Real phantom case: no current-task squash state and HEAD belongs to another task.
@@ -109,5 +111,5 @@ describe("commitOrAmendMergeWithFixes no-op finalize", () => {
 
     expect(result.ok).toBe(false);
     expect(result.reason).toBe("unknown-phantom");
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 });

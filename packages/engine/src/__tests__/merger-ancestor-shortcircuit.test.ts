@@ -30,6 +30,8 @@ function assertIsolatedWorkspace(dir: string): void {
   expect(resolve(dir).startsWith(resolve(repoRoot))).toBe(false);
 }
 
+const REAL_GIT_TEST_TIMEOUT_MS = 20_000;
+
 function runFinalize(dir: string, taskId: string, branch: string, preAttemptHeadSha: string) {
   return commitOrAmendMergeWithFixes(
     dir,
@@ -78,7 +80,7 @@ describe("commitOrAmendMergeWithFixes ancestor/equivalent-content short-circuit"
     const result = await runFinalize(dir, "FN-TEST", "task", preAttemptHeadSha);
     expect(result.ok).toBe(true);
     expect(result.reason).toBe("head-task-trailer");
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 
   it("returns success when branch is already ancestor but HEAD belongs to another task", async () => {
     git(dir, "git checkout -b task");
@@ -97,7 +99,7 @@ describe("commitOrAmendMergeWithFixes ancestor/equivalent-content short-circuit"
     const result = await runFinalize(dir, "FN-TEST", "task", preAttemptHeadSha);
     expect(result.ok).toBe(true);
     expect(result.reason).toBe("branch-already-merged");
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 
   it("returns success when branch content is already on main under a different SHA", async () => {
     git(dir, "git checkout -b task");
@@ -114,7 +116,7 @@ describe("commitOrAmendMergeWithFixes ancestor/equivalent-content short-circuit"
     const result = await runFinalize(dir, "FN-3846", "task", preAttemptHeadSha);
     expect(result.ok).toBe(true);
     expect(result.reason).toBe("branch-already-merged");
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 
   it("still refuses real phantom finalize when no current-task branch content exists", async () => {
     writeFileSync(join(dir, "other.txt"), "other\n");
@@ -124,5 +126,5 @@ describe("commitOrAmendMergeWithFixes ancestor/equivalent-content short-circuit"
 
     const result = await runFinalize(dir, "FN-TEST", "task", preAttemptHeadSha);
     expect(result.ok).toBe(false);
-  });
+  }, REAL_GIT_TEST_TIMEOUT_MS);
 });
