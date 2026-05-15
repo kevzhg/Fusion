@@ -1,6 +1,6 @@
 # FN-005 — Workspace Command Center (Technical Spec)
 
-**Status:** Spec / feasibility — no implementation in this task.
+**Status:** Spec / feasibility from FN-005; phase 1 implementation (FN-013) has shipped the board-adjacent Workspace rail for existing Fusion tasks only.
 **Author:** Fusion (FN-005 agent)
 **Date:** 2026-05-14
 **Size:** M (spec); follow-on build is L–XL split across phases.
