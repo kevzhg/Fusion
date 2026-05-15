@@ -2,7 +2,7 @@ import "./WorkspaceRail.css";
 import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import type { Task, TaskDetail, WorkspaceCandidateItem, WorkspaceCandidateStatus } from "@fusion/core";
 import { isColumn } from "@fusion/core";
-import { convertWorkspaceCandidate, fetchWorkspaceCandidates, seedWorkspaceCandidate, updateWorkspaceCandidateStatus } from "../api";
+import { convertWorkspaceCandidate, fetchWorkspaceCandidates, pullWorkspaceCandidates, updateWorkspaceCandidateStatus, type WorkspacePullResult } from "../api";
 
 type WorkspaceRailProps = {
   tasks: Task[];
@@ -95,6 +95,7 @@ export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode, projectId, 
   const [candidates, setCandidates] = useState<WorkspaceCandidateItem[]>([]);
   const [candidateError, setCandidateError] = useState<string | null>(null);
   const [candidateBusyId, setCandidateBusyId] = useState<string | null>(null);
+  const [pullResult, setPullResult] = useState<WorkspacePullResult | null>(null);
   const workspaceTasks = sortWorkspaceTasks(tasks).slice(0, MAX_WORKSPACE_TASKS);
   const trimmedComposerValue = composerValue.trim();
   const canStartPlanning = Boolean(onPlanningMode && trimmedComposerValue);
@@ -138,13 +139,15 @@ export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode, projectId, 
     }
   }, [loadCandidates, onCandidatesChanged, projectId]);
 
-  const handleSeedCandidate = useCallback(async () => {
+  const handlePullCandidates = useCallback(async () => {
     try {
-      setCandidateBusyId("seed");
-      await seedWorkspaceCandidate(projectId);
+      setCandidateBusyId("pull");
+      setCandidateError(null);
+      const result = await pullWorkspaceCandidates("manual", projectId);
+      setPullResult(result);
       await loadCandidates();
     } catch (error) {
-      setCandidateError(error instanceof Error ? error.message : "Failed to seed workspace candidate");
+      setCandidateError(error instanceof Error ? error.message : "Failed to import workspace candidates");
     } finally {
       setCandidateBusyId(null);
     }
@@ -204,14 +207,20 @@ export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode, projectId, 
           <h3 className="workspace-candidates__title">External triage</h3>
           <button
             type="button"
-            className="btn btn-sm btn-secondary workspace-candidates__seed"
-            onClick={handleSeedCandidate}
-            disabled={candidateBusyId === "seed"}
+            className="btn btn-sm workspace-candidates__pull"
+            onClick={handlePullCandidates}
+            disabled={candidateBusyId === "pull"}
+            data-testid="workspace-candidates-pull"
           >
-            Seed demo
+            {candidateBusyId === "pull" ? "Importing…" : "Import items"}
           </button>
         </div>
         <p className="workspace-candidates__hint">Review external messages/cards before sending them into Fusion.</p>
+        {pullResult && !candidateError ? (
+          <p className="workspace-candidates__pull-result">
+            Imported {pullResult.created} new · {pullResult.skipped} already present ({pullResult.connectorLabel})
+          </p>
+        ) : null}
         {candidateError ? <p className="workspace-candidates__error" role="alert">{candidateError}</p> : null}
         {candidates.length > 0 ? (
           <ul className="workspace-candidates__list">

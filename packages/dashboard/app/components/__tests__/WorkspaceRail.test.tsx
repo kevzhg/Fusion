@@ -7,13 +7,13 @@ import type { WorkspaceCandidateItem } from "@fusion/core";
 const fetchWorkspaceCandidates = vi.fn();
 const updateWorkspaceCandidateStatus = vi.fn();
 const convertWorkspaceCandidate = vi.fn();
-const seedWorkspaceCandidate = vi.fn();
+const pullWorkspaceCandidates = vi.fn();
 
 vi.mock("../../api", () => ({
   fetchWorkspaceCandidates: (...args: unknown[]) => fetchWorkspaceCandidates(...args),
   updateWorkspaceCandidateStatus: (...args: unknown[]) => updateWorkspaceCandidateStatus(...args),
   convertWorkspaceCandidate: (...args: unknown[]) => convertWorkspaceCandidate(...args),
-  seedWorkspaceCandidate: (...args: unknown[]) => seedWorkspaceCandidate(...args),
+  pullWorkspaceCandidates: (...args: unknown[]) => pullWorkspaceCandidates(...args),
 }));
 
 const candidate: WorkspaceCandidateItem = {
@@ -34,7 +34,7 @@ beforeEach(() => {
   fetchWorkspaceCandidates.mockReset().mockResolvedValue([candidate]);
   updateWorkspaceCandidateStatus.mockReset().mockResolvedValue({ ...candidate, status: "ready" });
   convertWorkspaceCandidate.mockReset().mockResolvedValue({ candidate: { ...candidate, status: "converted" }, task: { id: "FN-999" } });
-  seedWorkspaceCandidate.mockReset().mockResolvedValue(candidate);
+  pullWorkspaceCandidates.mockReset().mockResolvedValue({ created: 2, skipped: 1, errors: [], connectorLabel: "Manual" });
 });
 
 describe("WorkspaceRail", () => {
@@ -61,6 +61,17 @@ describe("WorkspaceRail", () => {
     expect(within(candidateRegion).getByText("Candidate: External checkout bug")).toBeInTheDocument();
     expect(within(candidateRegion).getByText("jira:PROJ-1")).toBeInTheDocument();
     expect(screen.getByText("Task: Existing task")).toBeInTheDocument();
+  });
+
+  it("pulls candidates and shows result count without full reload", async () => {
+    const user = userEvent.setup();
+    render(<WorkspaceRail tasks={[]} onOpenDetail={vi.fn()} />);
+
+    await screen.findByText("Candidate: External checkout bug");
+    await user.click(screen.getByTestId("workspace-candidates-pull"));
+
+    expect(pullWorkspaceCandidates).toHaveBeenCalledWith("manual", undefined);
+    await screen.findByText(/Imported 2 new · 1 already present/);
   });
 
   it("updates and converts candidates from triage actions", async () => {

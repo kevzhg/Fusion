@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync, watch, type FSWatcher } from "node:fs";
-import type { Task, TaskDetail, TaskCreateInput, TaskAttachment, AgentLogEntry, BoardConfig, Column, MergeResult, Settings, GlobalSettings, ProjectSettings, ActivityLogEntry, ActivityEventType, TaskDocument, TaskDocumentRevision, TaskDocumentCreateInput, TaskDocumentWithTask, InboxTask, TaskLogEntry, RunMutationContext, RunAuditEvent, RunAuditEventInput, RunAuditEventFilter, ArchivedTaskEntry, ArchiveAgentLogMode, TaskPriority, SourceType, WorkflowStepTemplate, Agent, AutostashOrphanRecord, TaskCommitAssociation, TaskCommitAssociationMatchSource, TaskCommitAssociationConfidence, GithubIssueAction, WorkspaceCandidateCreateInput, WorkspaceCandidateItem, WorkspaceCandidateStatus, WorkspaceCandidateStatusUpdateInput, WorkspaceCandidateConvertInput } from "./types.js";
+import type { Task, TaskDetail, TaskCreateInput, TaskAttachment, AgentLogEntry, BoardConfig, Column, MergeResult, Settings, GlobalSettings, ProjectSettings, ActivityLogEntry, ActivityEventType, TaskDocument, TaskDocumentRevision, TaskDocumentCreateInput, TaskDocumentWithTask, InboxTask, TaskLogEntry, RunMutationContext, RunAuditEvent, RunAuditEventInput, RunAuditEventFilter, ArchivedTaskEntry, ArchiveAgentLogMode, TaskPriority, SourceType, WorkflowStepTemplate, Agent, AutostashOrphanRecord, TaskCommitAssociation, TaskCommitAssociationMatchSource, TaskCommitAssociationConfidence, GithubIssueAction, WorkspaceCandidateCreateInput, WorkspaceCandidateItem, WorkspaceCandidateStatus, WorkspaceCandidateStatusUpdateInput, WorkspaceCandidateConvertInput, WorkspaceConnectorConfig, WorkspacePullResult } from "./types.js";
 import { createActivityLogSnapshot, createRunAuditSnapshot, createTaskMetadataSnapshot, toTaskMetadataRecord, validateSnapshotEnvelope, type ActivityLogSnapshot, type RunAuditSnapshot, type TaskMetadataSnapshot } from "./shared-mesh-state.js";
 import { VALID_TRANSITIONS, DEFAULT_SETTINGS, isGlobalOnlySettingsKey, WORKFLOW_STEP_TEMPLATES, validateDocumentKey, WORKSPACE_CANDIDATE_STATUSES } from "./types.js";
 import { DEFAULT_PROJECT_SETTINGS } from "./settings-schema.js";
@@ -2782,6 +2782,37 @@ export class TaskStore extends EventEmitter<TaskStoreEvents> {
       ).all(...normalizedStatuses) as WorkspaceCandidateRow[]
       : this.db.prepare("SELECT * FROM workspace_candidates ORDER BY updatedAt DESC, createdAt DESC").all() as WorkspaceCandidateRow[];
     return rows.map((row) => this.mapWorkspaceCandidateRow(row));
+  }
+
+  pullWorkspaceCandidates(
+    connector: WorkspaceConnectorConfig,
+    items: WorkspaceCandidateCreateInput[],
+  ): WorkspacePullResult {
+    const result: WorkspacePullResult = {
+      created: 0,
+      skipped: 0,
+      errors: [],
+      connectorLabel: connector.label ?? connector.provider,
+    };
+
+    for (const item of items) {
+      try {
+        const dedupeKey = item.dedupeKey?.trim() || this.buildWorkspaceCandidateDedupeKey(item);
+        const existing = this.db
+          .prepare("SELECT 1 FROM workspace_candidates WHERE dedupeKey = ?")
+          .get(dedupeKey);
+        if (existing) {
+          result.skipped++;
+        } else {
+          this.createWorkspaceCandidate(item);
+          result.created++;
+        }
+      } catch (error) {
+        result.errors.push(error instanceof Error ? error.message : String(error));
+      }
+    }
+
+    return result;
   }
 
   createWorkspaceCandidate(input: WorkspaceCandidateCreateInput): WorkspaceCandidateItem {

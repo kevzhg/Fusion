@@ -80,6 +80,23 @@ export interface WorkspaceCandidateConvertInput {
   updatedBy?: string;
 }
 
+export interface WorkspaceConnectorConfig {
+  /** Identifies the connector kind — "manual" is always available; later: "slack", "jira", "notion" */
+  provider: string;
+  /** Human-readable label shown in UI */
+  label?: string;
+  /** Provider-specific opaque config (tokens, channel IDs, etc.) — not used by "manual" */
+  settings?: Record<string, unknown>;
+}
+
+export interface WorkspacePullResult {
+  created: number;
+  /** Already existed — deduped by dedupeKey pre-check. */
+  skipped: number;
+  errors: string[];
+  connectorLabel: string;
+}
+
 /**
  * Default task priority used for legacy rows/entries and create flows when
  * callers omit the priority field.

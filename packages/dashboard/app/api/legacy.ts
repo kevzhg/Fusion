@@ -270,6 +270,22 @@ export function seedWorkspaceCandidate(projectId?: string): Promise<WorkspaceCan
   });
 }
 
+export interface WorkspacePullResult {
+  created: number;
+  skipped: number;
+  errors: string[];
+  connectorLabel: string;
+}
+
+export function pullWorkspaceCandidates(provider = "manual", projectId?: string): Promise<WorkspacePullResult> {
+  const suffix = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
+  return api<WorkspacePullResult>(`/workspace/candidates/pull${suffix}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider }),
+  });
+}
+
 export function fetchTasks(
   limit?: number,
   offset?: number,

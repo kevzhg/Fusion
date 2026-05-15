@@ -1,6 +1,7 @@
-import type { WorkspaceCandidateStatus, WorkspaceCandidateCreateInput } from "@fusion/core";
+import type { WorkspaceCandidateStatus, WorkspaceCandidateCreateInput, WorkspaceConnectorConfig } from "@fusion/core";
 import { WORKSPACE_CANDIDATE_STATUSES, isColumn } from "@fusion/core";
 import { badRequest, notFound, rethrowAsApiError } from "../api-error.js";
+import { fetchManualConnectorItems, MANUAL_CONNECTOR_PROVIDER } from "../connectors/manual-connector.js";
 import type { ApiRoutesContext } from "./types.js";
 
 function parseStatuses(value: unknown): WorkspaceCandidateStatus[] | undefined {
@@ -77,6 +78,25 @@ export function registerWorkspaceCandidateRoutes(ctx: ApiRoutesContext): void {
       res.status(201).json(created);
     } catch (error) {
       rethrowAsApiError(error, "Failed to seed workspace candidate");
+    }
+  });
+
+  router.post("/workspace/candidates/pull", async (req, res) => {
+    try {
+      const payload = req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {};
+      const provider = typeof payload.provider === "string" ? payload.provider : MANUAL_CONNECTOR_PROVIDER;
+
+      if (provider !== MANUAL_CONNECTOR_PROVIDER) {
+        throw badRequest(`Connector provider "${provider}" is not configured. Only "manual" is currently supported.`);
+      }
+
+      const items = fetchManualConnectorItems();
+      const connector: WorkspaceConnectorConfig = { provider, label: "Manual" };
+      const store = await ctx.getScopedStore(req);
+      const result = store.pullWorkspaceCandidates(connector, items);
+      res.json(result);
+    } catch (error) {
+      rethrowAsApiError(error, "Failed to pull workspace candidates");
     }
   });
 

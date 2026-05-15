@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { WorkspaceCandidateCreateInput, WorkspaceConnectorConfig } from "@fusion/core";
 import { createTaskStoreTestHarness } from "./store-test-helpers.js";
 
 const harness = createTaskStoreTestHarness();
@@ -27,6 +28,26 @@ describe("workspace candidates", () => {
     expect(updated.status).toBe("ready");
     expect(updated.updatedBy).toBe("test-user");
     expect(harness.store().listWorkspaceCandidates(["ready"]).map((item) => item.id)).toEqual([candidate.id]);
+  });
+
+  it("pullWorkspaceCandidates counts created vs skipped on repeated pulls", () => {
+    const items: WorkspaceCandidateCreateInput[] = [
+      {
+        source: { provider: "manual", externalId: "m-1", label: "Manual" },
+        title: "Item one",
+        sourceTimestamp: new Date().toISOString(),
+        dedupeKey: "manual:m-1",
+      },
+    ];
+    const connector: WorkspaceConnectorConfig = { provider: "manual", label: "Manual" };
+
+    const first = harness.store().pullWorkspaceCandidates(connector, items);
+    expect(first.created).toBe(1);
+    expect(first.skipped).toBe(0);
+
+    const second = harness.store().pullWorkspaceCandidates(connector, items);
+    expect(second.created).toBe(0);
+    expect(second.skipped).toBe(1);
   });
 
   it("converts a candidate to a task with source metadata and marks it converted", async () => {

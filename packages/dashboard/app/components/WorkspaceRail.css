@@ -250,6 +250,16 @@
   line-height: 1.2;
 }
 
+.workspace-candidates__pull {
+  margin-left: auto;
+}
+
+.workspace-candidates__pull-result {
+  margin: 0;
+  color: var(--color-text-muted, #888);
+  font-size: 0.75rem;
+}
+
 .workspace-candidates__hint,
 .workspace-candidates__empty {
   color: var(--text-muted);
