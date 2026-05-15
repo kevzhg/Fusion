@@ -260,6 +260,25 @@ export function convertWorkspaceCandidate(
   });
 }
 
+export interface WorkspaceCandidateSourceRefreshSummary {
+  provider: "slack" | "jira" | "notion";
+  label: string;
+  configured: boolean;
+  candidates: WorkspaceCandidateItem[];
+  importedCount: number;
+  warnings: string[];
+}
+
+export function refreshWorkspaceCandidateSources(projectId?: string): Promise<{ results: WorkspaceCandidateSourceRefreshSummary[] }> {
+  const search = new URLSearchParams();
+  if (projectId) search.set("projectId", projectId);
+  const suffix = search.size > 0 ? `?${search.toString()}` : "";
+  return api<{ results: WorkspaceCandidateSourceRefreshSummary[] }>(`/workspace/candidates/sources/refresh${suffix}`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
 export function seedWorkspaceCandidate(projectId?: string): Promise<WorkspaceCandidateItem> {
   const search = new URLSearchParams();
   if (projectId) search.set("projectId", projectId);

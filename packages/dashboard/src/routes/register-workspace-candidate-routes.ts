@@ -15,6 +15,28 @@ function parseStatuses(value: unknown): WorkspaceCandidateStatus[] | undefined {
   return statuses as WorkspaceCandidateStatus[];
 }
 
+function parseMockItems(value: unknown): WorkspaceSourceMockItem[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.map((item) => {
+    const payload = item && typeof item === "object" ? item as Record<string, unknown> : {};
+    return {
+      ...(typeof payload.id === "string" ? { id: payload.id } : {}),
+      ...(typeof payload.title === "string" ? { title: payload.title } : {}),
+      ...(typeof payload.body === "string" ? { body: payload.body } : {}),
+      ...(typeof payload.summary === "string" ? { summary: payload.summary } : {}),
+      ...(typeof payload.url === "string" ? { url: payload.url } : {}),
+      ...(typeof payload.timestamp === "string" ? { timestamp: payload.timestamp } : {}),
+      ...(typeof payload.suggestedAction === "string" ? { suggestedAction: payload.suggestedAction } : {}),
+      ...(payload.raw !== undefined ? { raw: payload.raw } : {}),
+    };
+  });
+}
+
+function parseSourceProvider(value: string): WorkspaceExternalSourceProvider {
+  if ((WORKSPACE_EXTERNAL_SOURCE_PROVIDERS as readonly string[]).includes(value)) return value as WorkspaceExternalSourceProvider;
+  throw badRequest(`Unsupported workspace source provider: ${value}`);
+}
+
 function parseCandidateCreateInput(body: unknown): WorkspaceCandidateCreateInput {
   const payload = body && typeof body === "object" ? body as Record<string, unknown> : {};
   const source = payload.source && typeof payload.source === "object" ? payload.source as Record<string, unknown> : undefined;

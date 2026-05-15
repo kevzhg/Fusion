@@ -1,6 +1,6 @@
 # FN-005 — Workspace Command Center (Technical Spec)
 
-**Status:** Spec / feasibility from FN-005; phase 1 implementation (FN-013) shipped the board-adjacent Workspace rail for existing Fusion tasks, phase 2 (FN-014) added a compact Workspace composer that seeds guided planning for natural-language task capture, and phase 3 (FN-015) added the persisted external candidate triage inbox foundation.
+**Status:** Spec / feasibility from FN-005; phase 1 implementation (FN-013) shipped the board-adjacent Workspace rail for existing Fusion tasks, phase 2 (FN-014) added a compact Workspace composer that seeds guided planning for natural-language task capture, phase 3 (FN-015) added the persisted external candidate triage inbox foundation, and phase 4 (FN-016) added first-pass Slack/Jira/Notion source adapters for safe manual refresh into the candidate inbox.
 **Author:** Fusion (FN-005 agent)
 **Date:** 2026-05-14
 **Size:** M (spec); follow-on build is L–XL split across phases.
@@ -136,6 +136,9 @@ APIs:
 - `GET /api/workspace/candidates?status=new,ready,snoozed&projectId=...`
 - `POST /api/workspace/candidates` for manual/dev insertion
 - `POST /api/workspace/candidates/dev-seed` for local UI validation without integrations
+- `GET /api/workspace/candidates/sources` to show Slack/Jira/Notion adapter configuration state without exposing secrets
+- `POST /api/workspace/candidates/sources/refresh` to manually refresh all configured sources into deduped candidates
+- `POST /api/workspace/candidates/sources/:provider/refresh` to manually refresh one provider (`slack`, `jira`, `notion`); tests/dev callers may pass `mockItems` for safe mocked ingestion
 - `PATCH /api/workspace/candidates/:id/status`
 - `POST /api/workspace/candidates/:id/convert`
 
@@ -202,21 +205,26 @@ Fusion tasks reuse `TaskCard` in a compact variant; external items use a new
 
 ## 5. Source Adapters
 
-Each adapter implements:
+Phase 4 ships a first-pass adapter interface in `packages/core/src/workspace-source-adapters.ts` and dashboard routes that write normalized results through the FN-015 `WorkspaceCandidateItem` store:
 
 ```ts
 interface WorkspaceSourceAdapter {
-  source: WorkspaceItemSource;
-  /** Pull the next batch since `since`. Returns normalized items. */
-  pull(opts: { since?: string }): Promise<WorkspaceItem[]>;
-  /** Health check used by the settings panel. */
-  probe(): Promise<{ ok: boolean; reason?: string }>;
+  provider: "slack" | "jira" | "notion";
+  label: string;
+  isConfigured(config: WorkspaceSourceAdapterConfig): boolean;
+  refresh(config?: WorkspaceSourceAdapterConfig): Promise<WorkspaceSourceRefreshResult>;
 }
 ```
 
-Adapters live in `packages/engine/src/workspace-sources/` so they have access
-to project context. They are registered with a poll-coordinator that runs at a
-configurable cadence (default 5 min) and writes through `WorkspaceItemStore`.
+The adapters are deliberately safe-by-default: manual refresh returns an explicit unconfigured warning when credentials/settings are missing, mock ingestion is available for tests/dev validation, and no adapter auto-creates Fusion tasks. Imported items dedupe via candidate `dedupeKey`; Kev must still triage and convert candidates manually from the Workspace rail.
+
+Supported phase-4 environment configuration:
+
+- Slack: `FUSION_WORKSPACE_SLACK_BOT_TOKEN`, `FUSION_WORKSPACE_SLACK_CHANNEL_IDS` (comma-separated channel IDs).
+- Jira: `FUSION_WORKSPACE_JIRA_BASE_URL`, `FUSION_WORKSPACE_JIRA_EMAIL`, `FUSION_WORKSPACE_JIRA_API_TOKEN`, optional `FUSION_WORKSPACE_JIRA_JQL`.
+- Notion: `FUSION_WORKSPACE_NOTION_TOKEN`, `FUSION_WORKSPACE_NOTION_DATABASE_ID`.
+
+Secrets must remain local environment/global credential material; do not commit them to project settings. Fusion still cannot call Claude Desktop's MCP servers directly. A later implementation may move credentials into a redacted global settings UI and add a scheduler/poll coordinator, but phase 4 only exposes manual refresh plus safe mocked/configured pulls.
 
 ### MVP source coverage
 
@@ -302,16 +310,16 @@ SSE event `workspace:item-changed` is published over the existing
 
 ## 9. Automation Policy
 
-Phase 1: **Monitor + suggest + manual approve.** All ingested items land in
-`status="open"`. No task is auto-created.
+Phase 1 / phase 4 implementation: **Monitor + suggest + manual approve.** All ingested candidate items land in `status="new"` (or remain in their current triage status if deduped). No task is auto-created; Workspace users must choose `Ready`, `Snooze`, `Dismiss`, or `Convert` manually.
 
-Phase 2 (post-MVP, feature-flagged): per-source rules table in settings, e.g.:
+Phase 2 (post-MVP, feature-flagged and off by default): per-source rules table in settings, e.g.:
 
 ```jsonc
 {
   "workspaceAutomations": [
+    { "source": "slack", "when": { "reaction": ":fusion:" }, "action": "promote" },
     { "source": "jira", "when": { "assigneeIsMe": true }, "action": "promote" },
-    { "source": "slack", "when": { "reaction": ":fusion:" }, "action": "promote" }
+    { "source": "notion", "when": { "databaseId": "...", "status": "Ready for Fusion" }, "action": "promote" }
   ]
 }
 ```

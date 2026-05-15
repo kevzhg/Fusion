@@ -1012,3 +1012,18 @@ export type { StoredAuthCredential } from "./oauth-credential-interop.js";
 
 // ── Error helpers ─────────────────────────────────────────
 export { getErrorMessage } from "./error-message.js";
+export {
+  WORKSPACE_EXTERNAL_SOURCE_PROVIDERS,
+  SlackWorkspaceSourceAdapter,
+  JiraWorkspaceSourceAdapter,
+  NotionWorkspaceSourceAdapter,
+  createWorkspaceSourceAdapters,
+  getWorkspaceSourceAdapter,
+} from "./workspace-source-adapters.js";
+export type {
+  WorkspaceExternalSourceProvider,
+  WorkspaceSourceAdapter,
+  WorkspaceSourceAdapterConfig,
+  WorkspaceSourceMockItem,
+  WorkspaceSourceRefreshResult,
+} from "./workspace-source-adapters.js";
