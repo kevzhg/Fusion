@@ -902,16 +902,15 @@ export class TaskExecutor {
   private _modelRegistry?: ModelRegistry;
   private _approvalRequestStore?: ApprovalRequestStore;
   /** Per-async-execution run context for mutation correlation. */
-  private readonly runContextStorage = new AsyncLocalStorage<RunMutationContext>();
+  private readonly runContextStorage = new AsyncLocalStorage<RunMutationContext | undefined>();
+  private readonly runContextsByTaskId = new Map<string, RunMutationContext>();
 
   private get currentRunContext(): RunMutationContext | undefined {
     return this.runContextStorage.getStore();
   }
 
-  private set currentRunContext(context: RunMutationContext | undefined) {
-    if (context) {
-      this.runContextStorage.enterWith(context);
-    }
+  private set currentRunContext(runContext: RunMutationContext | undefined) {
+    this.runContextStorage.enterWith(runContext);
   }
 
   private get modelRegistry(): ModelRegistry {
@@ -2362,6 +2361,22 @@ export class TaskExecutor {
    * as-is. Branches remain task-scoped (`fusion/{task-id}`).
    */
   async execute(task: Task): Promise<void> {
+    const syntheticRunId = generateSyntheticRunId("exec", task.id);
+    const runContext: RunMutationContext = {
+      runId: syntheticRunId,
+      agentId: task.assignedAgentId ?? "executor",
+    };
+    this.runContextsByTaskId.set(task.id, runContext);
+    try {
+      await this.runContextStorage.run(runContext, () => this.executeWithRunContext(task, syntheticRunId));
+    } finally {
+      if (this.runContextsByTaskId.get(task.id) === runContext) {
+        this.runContextsByTaskId.delete(task.id);
+      }
+    }
+  }
+
+  private async executeWithRunContext(task: Task, syntheticRunId: string): Promise<void> {
     executorLog.log(`execute() called for ${task.id} (already executing=${this.executing.has(task.id)})`);
     if (this.executing.has(task.id)) return;
 
@@ -2387,14 +2402,8 @@ export class TaskExecutor {
     // Read execution mode to determine whether to skip review and workflow steps
     const executionMode = task.executionMode ?? "standard";
 
-    // Construct run context for mutation correlation
-    // Use a synthetic correlation ID: task ID + timestamp + random suffix
-    const syntheticRunId = generateSyntheticRunId("exec", task.id);
-    const runContext: RunMutationContext = {
-      runId: syntheticRunId,
-      agentId: task.assignedAgentId ?? "executor",
-    };
-    this.runContextStorage.enterWith(runContext);
+    // The public execute() wrapper installs the run context in AsyncLocalStorage so
+    // concurrent execute() calls on the same Executor cannot overwrite it.
 
     // Build engine run context for audit instrumentation (FN-1404)
     const engineRunContext: EngineRunContext = {
@@ -4352,7 +4361,11 @@ export class TaskExecutor {
   }
 
   private createTaskLogTool(taskId: string): ToolDefinition {
-    return sharedCreateTaskLogToolWithContext(this.store, taskId, this.currentRunContext);
+    return sharedCreateTaskLogToolWithContext(
+      this.store,
+      taskId,
+      this.currentRunContext ?? this.runContextsByTaskId.get(taskId),
+    );
   }
 
   private createTaskCreateTool(): ToolDefinition {

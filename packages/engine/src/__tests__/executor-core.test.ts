@@ -771,6 +771,78 @@ describe("TaskExecutor messaging tools", () => {
       // Verify logEntry was called (indicates executor is running)
       expect(store.logEntry).toHaveBeenCalled();
     });
+
+    it("keeps run contexts isolated for concurrent task log tools", async () => {
+      const store = createMockStore();
+      mockedExistsSync.mockReturnValue(false);
+
+      const makeTask = (id: string, assignedAgentId: string): Task => ({
+        id,
+        title: id,
+        description: `${id} task`,
+        column: "in-progress",
+        dependencies: [],
+        steps: [],
+        currentStep: 0,
+        log: [],
+        executionMode: "fast",
+        assignedAgentId,
+        prompt: "# test\n## Steps\n### Step 0: Preflight\n- [ ] check",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      } as Task);
+      const taskA = makeTask("FN-A", "agent-a");
+      const taskB = makeTask("FN-B", "agent-b");
+      const tasks = new Map([[taskA.id, taskA], [taskB.id, taskB]]);
+      store.getTask.mockImplementation(async (id: string) => tasks.get(id) ?? taskA);
+
+      let markAPromptStarted!: () => void;
+      const aPromptStarted = new Promise<void>((resolve) => { markAPromptStarted = resolve; });
+      let releaseALog!: () => void;
+      const aMayLog = new Promise<void>((resolve) => { releaseALog = resolve; });
+      let markALogged!: () => void;
+      const aLogged = new Promise<void>((resolve) => { markALogged = resolve; });
+
+      mockedCreateFnAgent.mockImplementation((async (opts: any) => {
+        const taskId = opts.taskId as string;
+        const taskLogTool = opts.customTools.find((tool: any) => tool.name === "fn_task_log");
+        const taskDoneTool = opts.customTools.find((tool: any) => tool.name === "fn_task_done");
+        return {
+          session: {
+            prompt: vi.fn().mockImplementation(async () => {
+              if (taskId === "FN-A") {
+                markAPromptStarted();
+                await aMayLog;
+                await taskLogTool.execute("log-a", { message: "agent log A" });
+                markALogged();
+              } else {
+                await aPromptStarted;
+                await taskLogTool.execute("log-b", { message: "agent log B" });
+                releaseALog();
+                await aLogged;
+              }
+              await taskDoneTool.execute("done", {});
+            }),
+            dispose: vi.fn(),
+            subscribe: vi.fn(),
+            on: vi.fn(),
+            sessionManager: { getLeafId: vi.fn().mockReturnValue(`leaf-${taskId}`) },
+            state: {},
+          },
+        };
+      }) as any);
+
+      const executor = new TaskExecutor(store, "/tmp/test");
+      await Promise.all([executor.execute(taskA), executor.execute(taskB)]);
+
+      const logA = store.logEntry.mock.calls.find((call: any[]) => call[0] === "FN-A" && call[1] === "agent log A");
+      const logB = store.logEntry.mock.calls.find((call: any[]) => call[0] === "FN-B" && call[1] === "agent log B");
+
+      expect(logA?.[3]).toMatchObject({ agentId: "agent-a" });
+      expect(logA?.[3]?.runId).toContain("exec-FN-A-");
+      expect(logB?.[3]).toMatchObject({ agentId: "agent-b" });
+      expect(logB?.[3]?.runId).toContain("exec-FN-B-");
+    });
   });
 
   describe("Fast mode completion path", () => {
