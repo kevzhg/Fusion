@@ -7,13 +7,15 @@ import type { WorkspaceCandidateItem } from "@fusion/core";
 const fetchWorkspaceCandidates = vi.fn();
 const updateWorkspaceCandidateStatus = vi.fn();
 const convertWorkspaceCandidate = vi.fn();
-const pullWorkspaceCandidates = vi.fn();
+const refreshWorkspaceCandidateSources = vi.fn();
+const seedWorkspaceCandidate = vi.fn();
 
 vi.mock("../../api", () => ({
   fetchWorkspaceCandidates: (...args: unknown[]) => fetchWorkspaceCandidates(...args),
   updateWorkspaceCandidateStatus: (...args: unknown[]) => updateWorkspaceCandidateStatus(...args),
   convertWorkspaceCandidate: (...args: unknown[]) => convertWorkspaceCandidate(...args),
-  pullWorkspaceCandidates: (...args: unknown[]) => pullWorkspaceCandidates(...args),
+  refreshWorkspaceCandidateSources: (...args: unknown[]) => refreshWorkspaceCandidateSources(...args),
+  seedWorkspaceCandidate: (...args: unknown[]) => seedWorkspaceCandidate(...args),
 }));
 
 const candidate: WorkspaceCandidateItem = {
@@ -34,7 +36,8 @@ beforeEach(() => {
   fetchWorkspaceCandidates.mockReset().mockResolvedValue([candidate]);
   updateWorkspaceCandidateStatus.mockReset().mockResolvedValue({ ...candidate, status: "ready" });
   convertWorkspaceCandidate.mockReset().mockResolvedValue({ candidate: { ...candidate, status: "converted" }, task: { id: "FN-999" } });
-  pullWorkspaceCandidates.mockReset().mockResolvedValue({ created: 2, skipped: 1, errors: [], connectorLabel: "Manual" });
+  refreshWorkspaceCandidateSources.mockReset().mockResolvedValue({ results: [{ provider: "manual", label: "Manual", warnings: [] }] });
+  seedWorkspaceCandidate.mockReset().mockResolvedValue({ ...candidate, id: "WC-seed" });
 });
 
 describe("WorkspaceRail", () => {
@@ -63,15 +66,26 @@ describe("WorkspaceRail", () => {
     expect(screen.getByText("Task: Existing task")).toBeInTheDocument();
   });
 
-  it("pulls candidates and shows result count without full reload", async () => {
+  it("refreshes candidate sources without full reload", async () => {
     const user = userEvent.setup();
-    render(<WorkspaceRail tasks={[]} onOpenDetail={vi.fn()} />);
+    render(<WorkspaceRail tasks={[]} onOpenDetail={vi.fn()} projectId="proj-1" />);
 
     await screen.findByText("Candidate: External checkout bug");
-    await user.click(screen.getByTestId("workspace-candidates-pull"));
+    await user.click(screen.getByRole("button", { name: "Refresh sources" }));
 
-    expect(pullWorkspaceCandidates).toHaveBeenCalledWith("manual", undefined);
-    await screen.findByText(/Imported 2 new · 1 already present/);
+    expect(refreshWorkspaceCandidateSources).toHaveBeenCalledWith("proj-1");
+    expect(fetchWorkspaceCandidates).toHaveBeenLastCalledWith("proj-1", ["new", "ready", "snoozed"]);
+  });
+
+  it("seeds demo candidates without full reload", async () => {
+    const user = userEvent.setup();
+    render(<WorkspaceRail tasks={[]} onOpenDetail={vi.fn()} projectId="proj-1" />);
+
+    await screen.findByText("Candidate: External checkout bug");
+    await user.click(screen.getByRole("button", { name: "Seed demo" }));
+
+    expect(seedWorkspaceCandidate).toHaveBeenCalledWith("proj-1");
+    expect(fetchWorkspaceCandidates).toHaveBeenLastCalledWith("proj-1", ["new", "ready", "snoozed"]);
   });
 
   it("updates and converts candidates from triage actions", async () => {
