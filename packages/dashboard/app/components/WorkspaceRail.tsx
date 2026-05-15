@@ -104,7 +104,7 @@ export function WorkspaceRail({ tasks, onOpenDetail }: WorkspaceRailProps) {
                     <span className="workspace-task__id">{task.id}</span>
                     <span className="workspace-task__status">{getTaskColumnLabel(task)}</span>
                   </span>
-                  <span className="workspace-task__title">{getTaskTitle(task)}</span>
+                  <span className="workspace-task__title">Task: {getTaskTitle(task)}</span>
                   <span className="workspace-task__signals">
                     {ownerLabel ? <span>{ownerLabel}</span> : <span>Unassigned</span>}
                     <span aria-hidden="true">•</span>
