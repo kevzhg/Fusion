@@ -28,6 +28,58 @@ export function normalizeColumn(value: unknown, fallback: Column = DEFAULT_COLUM
 export const TASK_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
+export const WORKSPACE_CANDIDATE_STATUSES = ["new", "ready", "converted", "dismissed", "snoozed", "ignored"] as const;
+export type WorkspaceCandidateStatus = (typeof WORKSPACE_CANDIDATE_STATUSES)[number];
+
+export interface WorkspaceCandidateSource {
+  provider: string;
+  externalId?: string;
+  label?: string;
+}
+
+export interface WorkspaceCandidateItem {
+  id: string;
+  source: WorkspaceCandidateSource;
+  title: string;
+  body?: string;
+  summary?: string;
+  sourceLink?: string;
+  sourceTimestamp: string;
+  status: WorkspaceCandidateStatus;
+  dedupeKey: string;
+  suggestedAction?: string;
+  convertedTaskId?: string;
+  createdBy?: string;
+  updatedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+  snoozedUntil?: string;
+}
+
+export interface WorkspaceCandidateCreateInput {
+  source: WorkspaceCandidateSource;
+  title: string;
+  body?: string;
+  summary?: string;
+  sourceLink?: string;
+  sourceTimestamp?: string;
+  status?: WorkspaceCandidateStatus;
+  dedupeKey?: string;
+  suggestedAction?: string;
+  createdBy?: string;
+}
+
+export interface WorkspaceCandidateStatusUpdateInput {
+  status: WorkspaceCandidateStatus;
+  snoozedUntil?: string;
+  updatedBy?: string;
+}
+
+export interface WorkspaceCandidateConvertInput {
+  column?: Column;
+  updatedBy?: string;
+}
+
 /**
  * Default task priority used for legacy rows/entries and create flows when
  * callers omit the priority field.
@@ -1140,6 +1192,7 @@ export type SourceType =
   | "api"
   | "recovery"
   | "research"
+  | "workspace_candidate"
   | "unknown";
 
 /** Provenance metadata for how a task was created. */

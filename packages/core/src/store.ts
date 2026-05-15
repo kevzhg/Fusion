@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync, watch, type FSWatcher } from "node:fs";
-import type { Task, TaskDetail, TaskCreateInput, TaskAttachment, AgentLogEntry, BoardConfig, Column, MergeResult, Settings, GlobalSettings, ProjectSettings, ActivityLogEntry, ActivityEventType, TaskDocument, TaskDocumentRevision, TaskDocumentCreateInput, TaskDocumentWithTask, InboxTask, TaskLogEntry, RunMutationContext, RunAuditEvent, RunAuditEventInput, RunAuditEventFilter, ArchivedTaskEntry, ArchiveAgentLogMode, TaskPriority, SourceType, WorkflowStepTemplate, Agent, AutostashOrphanRecord, TaskCommitAssociation, TaskCommitAssociationMatchSource, TaskCommitAssociationConfidence, GithubIssueAction } from "./types.js";
+import type { Task, TaskDetail, TaskCreateInput, TaskAttachment, AgentLogEntry, BoardConfig, Column, MergeResult, Settings, GlobalSettings, ProjectSettings, ActivityLogEntry, ActivityEventType, TaskDocument, TaskDocumentRevision, TaskDocumentCreateInput, TaskDocumentWithTask, InboxTask, TaskLogEntry, RunMutationContext, RunAuditEvent, RunAuditEventInput, RunAuditEventFilter, ArchivedTaskEntry, ArchiveAgentLogMode, TaskPriority, SourceType, WorkflowStepTemplate, Agent, AutostashOrphanRecord, TaskCommitAssociation, TaskCommitAssociationMatchSource, TaskCommitAssociationConfidence, GithubIssueAction, WorkspaceCandidateCreateInput, WorkspaceCandidateItem, WorkspaceCandidateStatus, WorkspaceCandidateStatusUpdateInput, WorkspaceCandidateConvertInput } from "./types.js";
 import { createActivityLogSnapshot, createRunAuditSnapshot, createTaskMetadataSnapshot, toTaskMetadataRecord, validateSnapshotEnvelope, type ActivityLogSnapshot, type RunAuditSnapshot, type TaskMetadataSnapshot } from "./shared-mesh-state.js";
-import { VALID_TRANSITIONS, DEFAULT_SETTINGS, isGlobalOnlySettingsKey, WORKFLOW_STEP_TEMPLATES, validateDocumentKey } from "./types.js";
+import { VALID_TRANSITIONS, DEFAULT_SETTINGS, isGlobalOnlySettingsKey, WORKFLOW_STEP_TEMPLATES, validateDocumentKey, WORKSPACE_CANDIDATE_STATUSES } from "./types.js";
 import { DEFAULT_PROJECT_SETTINGS } from "./settings-schema.js";
 import { normalizeTaskPriority } from "./task-priority.js";
 import { canAgentTakeImplementationTaskForExplicitRouting } from "./agent-role-policy.js";
@@ -139,6 +139,27 @@ interface TaskRow {
   checkoutRunId: string | null;
   checkoutLeaseRenewedAt: string | null;
   checkoutLeaseEpoch: number | null;
+}
+
+interface WorkspaceCandidateRow {
+  id: string;
+  sourceProvider: string;
+  sourceExternalId: string | null;
+  sourceLabel: string | null;
+  title: string;
+  body: string | null;
+  summary: string | null;
+  sourceLink: string | null;
+  sourceTimestamp: string;
+  status: string;
+  dedupeKey: string;
+  suggestedAction: string | null;
+  convertedTaskId: string | null;
+  createdBy: string | null;
+  updatedBy: string | null;
+  snoozedUntil: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** Database row shape for the task_documents table. */
@@ -2711,6 +2732,180 @@ export class TaskStore extends EventEmitter<TaskStoreEvents> {
     }
 
     return resolved.length > 0 ? resolved : undefined;
+  }
+
+  private mapWorkspaceCandidateRow(row: WorkspaceCandidateRow): WorkspaceCandidateItem {
+    return {
+      id: row.id,
+      source: {
+        provider: row.sourceProvider,
+        ...(row.sourceExternalId ? { externalId: row.sourceExternalId } : {}),
+        ...(row.sourceLabel ? { label: row.sourceLabel } : {}),
+      },
+      title: row.title,
+      ...(row.body ? { body: row.body } : {}),
+      ...(row.summary ? { summary: row.summary } : {}),
+      ...(row.sourceLink ? { sourceLink: row.sourceLink } : {}),
+      sourceTimestamp: row.sourceTimestamp,
+      status: this.normalizeWorkspaceCandidateStatus(row.status),
+      dedupeKey: row.dedupeKey,
+      ...(row.suggestedAction ? { suggestedAction: row.suggestedAction } : {}),
+      ...(row.convertedTaskId ? { convertedTaskId: row.convertedTaskId } : {}),
+      ...(row.createdBy ? { createdBy: row.createdBy } : {}),
+      ...(row.updatedBy ? { updatedBy: row.updatedBy } : {}),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      ...(row.snoozedUntil ? { snoozedUntil: row.snoozedUntil } : {}),
+    };
+  }
+
+  private normalizeWorkspaceCandidateStatus(value: string): WorkspaceCandidateStatus {
+    return (WORKSPACE_CANDIDATE_STATUSES as readonly string[]).includes(value)
+      ? value as WorkspaceCandidateStatus
+      : "new";
+  }
+
+  private buildWorkspaceCandidateDedupeKey(input: WorkspaceCandidateCreateInput): string {
+    const provider = input.source.provider.trim().toLowerCase() || "manual";
+    const externalId = input.source.externalId?.trim();
+    if (externalId) return `${provider}:${externalId}`;
+    const link = input.sourceLink?.trim();
+    if (link) return `${provider}:link:${link}`;
+    return `${provider}:title:${input.title.trim().toLowerCase()}`;
+  }
+
+  listWorkspaceCandidates(statuses?: WorkspaceCandidateStatus[]): WorkspaceCandidateItem[] {
+    const normalizedStatuses = statuses?.filter((status) => (WORKSPACE_CANDIDATE_STATUSES as readonly string[]).includes(status));
+    const rows = normalizedStatuses && normalizedStatuses.length > 0
+      ? this.db.prepare(
+        `SELECT * FROM workspace_candidates WHERE status IN (${normalizedStatuses.map(() => "?").join(",")}) ORDER BY updatedAt DESC, createdAt DESC`,
+      ).all(...normalizedStatuses) as WorkspaceCandidateRow[]
+      : this.db.prepare("SELECT * FROM workspace_candidates ORDER BY updatedAt DESC, createdAt DESC").all() as WorkspaceCandidateRow[];
+    return rows.map((row) => this.mapWorkspaceCandidateRow(row));
+  }
+
+  createWorkspaceCandidate(input: WorkspaceCandidateCreateInput): WorkspaceCandidateItem {
+    const title = input.title.trim();
+    const provider = input.source.provider.trim();
+    if (!title) throw new Error("Workspace candidate title is required");
+    if (!provider) throw new Error("Workspace candidate source provider is required");
+    const now = new Date().toISOString();
+    const status = input.status && (WORKSPACE_CANDIDATE_STATUSES as readonly string[]).includes(input.status) ? input.status : "new";
+    const candidate: WorkspaceCandidateItem = {
+      id: `WC-${randomUUID()}`,
+      source: {
+        provider,
+        ...(input.source.externalId?.trim() ? { externalId: input.source.externalId.trim() } : {}),
+        ...(input.source.label?.trim() ? { label: input.source.label.trim() } : {}),
+      },
+      title,
+      ...(input.body?.trim() ? { body: input.body.trim() } : {}),
+      ...(input.summary?.trim() ? { summary: input.summary.trim() } : {}),
+      ...(input.sourceLink?.trim() ? { sourceLink: input.sourceLink.trim() } : {}),
+      sourceTimestamp: input.sourceTimestamp ?? now,
+      status,
+      dedupeKey: input.dedupeKey?.trim() || this.buildWorkspaceCandidateDedupeKey(input),
+      ...(input.suggestedAction?.trim() ? { suggestedAction: input.suggestedAction.trim() } : {}),
+      ...(input.createdBy?.trim() ? { createdBy: input.createdBy.trim(), updatedBy: input.createdBy.trim() } : {}),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.db.prepare(`
+      INSERT INTO workspace_candidates (
+        id, sourceProvider, sourceExternalId, sourceLabel, title, body, summary, sourceLink,
+        sourceTimestamp, status, dedupeKey, suggestedAction, convertedTaskId, createdBy, updatedBy,
+        snoozedUntil, createdAt, updatedAt
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(dedupeKey) DO UPDATE SET
+        title = excluded.title,
+        body = excluded.body,
+        summary = excluded.summary,
+        sourceLink = excluded.sourceLink,
+        sourceTimestamp = excluded.sourceTimestamp,
+        suggestedAction = excluded.suggestedAction,
+        updatedBy = excluded.updatedBy,
+        updatedAt = excluded.updatedAt
+    `).run(
+      candidate.id,
+      candidate.source.provider,
+      candidate.source.externalId ?? null,
+      candidate.source.label ?? null,
+      candidate.title,
+      candidate.body ?? null,
+      candidate.summary ?? null,
+      candidate.sourceLink ?? null,
+      candidate.sourceTimestamp,
+      candidate.status,
+      candidate.dedupeKey,
+      candidate.suggestedAction ?? null,
+      null,
+      candidate.createdBy ?? null,
+      candidate.updatedBy ?? null,
+      null,
+      candidate.createdAt,
+      candidate.updatedAt,
+    );
+    this.db.bumpLastModified();
+    const row = this.db.prepare("SELECT * FROM workspace_candidates WHERE dedupeKey = ?").get(candidate.dedupeKey) as WorkspaceCandidateRow;
+    return this.mapWorkspaceCandidateRow(row);
+  }
+
+  updateWorkspaceCandidateStatus(id: string, input: WorkspaceCandidateStatusUpdateInput): WorkspaceCandidateItem {
+    if (!(WORKSPACE_CANDIDATE_STATUSES as readonly string[]).includes(input.status)) {
+      throw new Error(`Invalid workspace candidate status: ${input.status}`);
+    }
+    const now = new Date().toISOString();
+    this.db.prepare("UPDATE workspace_candidates SET status = ?, snoozedUntil = ?, updatedBy = ?, updatedAt = ? WHERE id = ?")
+      .run(input.status, input.snoozedUntil ?? null, input.updatedBy ?? null, now, id);
+    const changeRow = this.db.prepare("SELECT changes() AS count").get() as { count: number } | undefined;
+    if ((changeRow?.count ?? 0) === 0) {
+      throw new Error(`Workspace candidate ${id} not found`);
+    }
+    this.db.bumpLastModified();
+    const row = this.db.prepare("SELECT * FROM workspace_candidates WHERE id = ?").get(id) as WorkspaceCandidateRow;
+    return this.mapWorkspaceCandidateRow(row);
+  }
+
+  async convertWorkspaceCandidateToTask(id: string, input: WorkspaceCandidateConvertInput = {}): Promise<{ candidate: WorkspaceCandidateItem; task: Task }> {
+    const row = this.db.prepare("SELECT * FROM workspace_candidates WHERE id = ?").get(id) as WorkspaceCandidateRow | undefined;
+    if (!row) throw new Error(`Workspace candidate ${id} not found`);
+    const candidate = this.mapWorkspaceCandidateRow(row);
+    if (candidate.convertedTaskId) {
+      const existing = await this.getTask(candidate.convertedTaskId).catch(() => undefined);
+      if (existing) return { candidate, task: existing };
+    }
+
+    const sourceLines = [
+      candidate.summary || candidate.body || candidate.title,
+      "",
+      `Source: ${candidate.source.provider}${candidate.source.externalId ? ` ${candidate.source.externalId}` : ""}`,
+      candidate.sourceLink ? `Source link: ${candidate.sourceLink}` : undefined,
+      `Workspace candidate: ${candidate.id}`,
+    ].filter(Boolean).join("\n");
+
+    const task = await this.createTask({
+      title: candidate.title,
+      description: sourceLines,
+      column: input.column ?? "triage",
+      source: {
+        sourceType: "workspace_candidate",
+        sourceMetadata: {
+          workspaceCandidateId: candidate.id,
+          workspaceCandidateDedupeKey: candidate.dedupeKey,
+          source: candidate.source,
+          sourceLink: candidate.sourceLink,
+          sourceTimestamp: candidate.sourceTimestamp,
+        },
+      },
+    });
+
+    const now = new Date().toISOString();
+    this.db.prepare("UPDATE workspace_candidates SET status = 'converted', convertedTaskId = ?, updatedBy = ?, updatedAt = ? WHERE id = ?")
+      .run(task.id, input.updatedBy ?? null, now, id);
+    this.db.bumpLastModified();
+    const updated = this.db.prepare("SELECT * FROM workspace_candidates WHERE id = ?").get(id) as WorkspaceCandidateRow;
+    return { candidate: this.mapWorkspaceCandidateRow(updated), task };
   }
 
   async createTask(

@@ -119,7 +119,7 @@ export function probeFts5(db: DatabaseSync): boolean {
 
 // ── Schema Definition ────────────────────────────────────────────────
 
-const SCHEMA_VERSION = 74;
+const SCHEMA_VERSION = 75;
 
 function normalizeTaskComments(
   steeringComments: SteeringComment[] | undefined,
@@ -285,6 +285,30 @@ CREATE TABLE IF NOT EXISTS config (
   workflowSteps TEXT DEFAULT '[]',
   updatedAt TEXT
 );
+
+CREATE TABLE IF NOT EXISTS workspace_candidates (
+  id TEXT PRIMARY KEY,
+  sourceProvider TEXT NOT NULL,
+  sourceExternalId TEXT,
+  sourceLabel TEXT,
+  title TEXT NOT NULL,
+  body TEXT,
+  summary TEXT,
+  sourceLink TEXT,
+  sourceTimestamp TEXT NOT NULL,
+  status TEXT NOT NULL,
+  dedupeKey TEXT NOT NULL UNIQUE,
+  suggestedAction TEXT,
+  convertedTaskId TEXT,
+  createdBy TEXT,
+  updatedBy TEXT,
+  snoozedUntil TEXT,
+  createdAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idxWorkspaceCandidatesStatusUpdatedAt ON workspace_candidates(status, updatedAt);
+CREATE INDEX IF NOT EXISTS idxWorkspaceCandidatesSource ON workspace_candidates(sourceProvider, sourceExternalId);
 
 CREATE TABLE IF NOT EXISTS distributed_task_id_state (
   prefix TEXT PRIMARY KEY,
@@ -3161,6 +3185,35 @@ export class Database {
     if (version < 74) {
       this.applyMigration(74, () => {
         this.addColumnIfMissing("tasks", "tokenUsageCacheWriteTokens", "INTEGER");
+      });
+    }
+
+    if (version < 75) {
+      this.applyMigration(75, () => {
+        this.db.exec(`
+          CREATE TABLE IF NOT EXISTS workspace_candidates (
+            id TEXT PRIMARY KEY,
+            sourceProvider TEXT NOT NULL,
+            sourceExternalId TEXT,
+            sourceLabel TEXT,
+            title TEXT NOT NULL,
+            body TEXT,
+            summary TEXT,
+            sourceLink TEXT,
+            sourceTimestamp TEXT NOT NULL,
+            status TEXT NOT NULL,
+            dedupeKey TEXT NOT NULL UNIQUE,
+            suggestedAction TEXT,
+            convertedTaskId TEXT,
+            createdBy TEXT,
+            updatedBy TEXT,
+            snoozedUntil TEXT,
+            createdAt TEXT NOT NULL,
+            updatedAt TEXT NOT NULL
+          )
+        `);
+        this.db.exec(`CREATE INDEX IF NOT EXISTS idxWorkspaceCandidatesStatusUpdatedAt ON workspace_candidates(status, updatedAt)`);
+        this.db.exec(`CREATE INDEX IF NOT EXISTS idxWorkspaceCandidatesSource ON workspace_candidates(sourceProvider, sourceExternalId)`);
       });
     }
 

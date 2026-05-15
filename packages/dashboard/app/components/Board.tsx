@@ -232,7 +232,13 @@ export function Board({ tasks, projectId, maxConcurrent, onMoveTask, onPauseTask
         ) : null}
       </div>
       <div className="workspace-board-shell">
-        <WorkspaceRail tasks={tasks} onOpenDetail={onOpenDetail} onPlanningMode={onPlanningMode} />
+        <WorkspaceRail
+          tasks={tasks}
+          projectId={projectId}
+          onOpenDetail={onOpenDetail}
+          onPlanningMode={onPlanningMode}
+          onCandidatesChanged={onRefreshTasks}
+        />
         <main className="board" id="board">
           {COLUMNS.map((col) => (
             <Column

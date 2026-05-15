@@ -75,6 +75,8 @@ import type {
   ProjectNodePathMapping,
   ApprovalRequestStatus,
   TaskIdIntegrityReport,
+  WorkspaceCandidateItem,
+  WorkspaceCandidateStatus,
 } from "@fusion/core";
 import type { PlanningQuestion, PlanningSummary } from "@fusion/core";
 import type { GithubIssueAction, ScheduledTask, ScheduledTaskCreateInput, ScheduledTaskUpdateInput, AutomationRunResult, Routine, RoutineCreateInput, RoutineUpdateInput, RoutineExecutionResult } from "@fusion/core";
@@ -221,6 +223,51 @@ export function refreshDashboardHealth(): Promise<DashboardHealthResponse> {
 
 export function checkForUpdates(): Promise<UpdateCheckResponse> {
   return api<UpdateCheckResponse>("/updates/check");
+}
+
+export function fetchWorkspaceCandidates(projectId?: string, status?: WorkspaceCandidateStatus[]): Promise<WorkspaceCandidateItem[]> {
+  const search = new URLSearchParams();
+  if (projectId) search.set("projectId", projectId);
+  if (status && status.length > 0) search.set("status", status.join(","));
+  const suffix = search.size > 0 ? `?${search.toString()}` : "";
+  return api<WorkspaceCandidateItem[]>(`/workspace/candidates${suffix}`);
+}
+
+export function updateWorkspaceCandidateStatus(
+  id: string,
+  status: WorkspaceCandidateStatus,
+  options: { projectId?: string; snoozedUntil?: string } = {},
+): Promise<WorkspaceCandidateItem> {
+  const search = new URLSearchParams();
+  if (options.projectId) search.set("projectId", options.projectId);
+  const suffix = search.size > 0 ? `?${search.toString()}` : "";
+  return api<WorkspaceCandidateItem>(`/workspace/candidates/${encodeURIComponent(id)}/status${suffix}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status, snoozedUntil: options.snoozedUntil }),
+  });
+}
+
+export function convertWorkspaceCandidate(
+  id: string,
+  options: { projectId?: string } = {},
+): Promise<{ candidate: WorkspaceCandidateItem; task: Task }> {
+  const search = new URLSearchParams();
+  if (options.projectId) search.set("projectId", options.projectId);
+  const suffix = search.size > 0 ? `?${search.toString()}` : "";
+  return api<{ candidate: WorkspaceCandidateItem; task: Task }>(`/workspace/candidates/${encodeURIComponent(id)}/convert${suffix}`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function seedWorkspaceCandidate(projectId?: string): Promise<WorkspaceCandidateItem> {
+  const search = new URLSearchParams();
+  if (projectId) search.set("projectId", projectId);
+  const suffix = search.size > 0 ? `?${search.toString()}` : "";
+  return api<WorkspaceCandidateItem>(`/workspace/candidates/dev-seed${suffix}`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
 }
 
 export function fetchTasks(

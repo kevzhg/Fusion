@@ -210,3 +210,117 @@
     display: none;
   }
 }
+
+.workspace-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.workspace-candidates__heading-row,
+.workspace-candidate__topline,
+.workspace-candidate__meta,
+.workspace-candidate__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.workspace-candidates__heading-row,
+.workspace-candidate__topline {
+  justify-content: space-between;
+}
+
+.workspace-candidates__title,
+.workspace-candidate__title,
+.workspace-candidate__summary,
+.workspace-candidates__hint,
+.workspace-candidates__empty,
+.workspace-candidates__error {
+  margin: 0;
+}
+
+.workspace-candidates__title {
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+
+.workspace-candidates__hint,
+.workspace-candidates__empty {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.workspace-candidates__error {
+  color: var(--danger);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.workspace-candidates__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.workspace-candidate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  background: var(--surface-elevated);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.workspace-candidate__source {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.workspace-candidate__status {
+  flex: 0 0 auto;
+  padding: calc(var(--space-xs) / 2) var(--space-xs);
+  color: var(--todo);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.workspace-candidate__title {
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.workspace-candidate__summary,
+.workspace-candidate__meta {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.workspace-candidate__meta {
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+}
+
+.workspace-candidate__actions {
+  flex-wrap: wrap;
+}

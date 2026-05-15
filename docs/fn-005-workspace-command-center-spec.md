@@ -1,6 +1,6 @@
 # FN-005 — Workspace Command Center (Technical Spec)
 
-**Status:** Spec / feasibility from FN-005; phase 1 implementation (FN-013) shipped the board-adjacent Workspace rail for existing Fusion tasks, and phase 2 (FN-014) added a compact Workspace composer that seeds guided planning for natural-language task capture.
+**Status:** Spec / feasibility from FN-005; phase 1 implementation (FN-013) shipped the board-adjacent Workspace rail for existing Fusion tasks, phase 2 (FN-014) added a compact Workspace composer that seeds guided planning for natural-language task capture, and phase 3 (FN-015) added the persisted external candidate triage inbox foundation.
 **Author:** Fusion (FN-005 agent)
 **Date:** 2026-05-14
 **Size:** M (spec); follow-on build is L–XL split across phases.
@@ -127,7 +127,19 @@ same surface without replacing the planning APIs.
 
 ## 4. Data Model
 
-### 4.1 `WorkspaceItem` (new, in `packages/core/src/types.ts`)
+### 4.0 Phase-3 implemented candidate foundation (FN-015)
+
+FN-015 implements the first persisted external inbox as `WorkspaceCandidateItem` in `packages/core/src/types.ts` with SQLite table `workspace_candidates` in the project database. This phase intentionally keeps adapters manual/stubbed: candidates can be created through backend APIs or the dev seed action, listed in the Workspace rail, triaged (`new`, `ready`, `snoozed`, `dismissed`, `ignored`), and converted to Fusion tasks. Converted tasks use `sourceType: "workspace_candidate"` and retain `workspaceCandidateId`, `workspaceCandidateDedupeKey`, source metadata, source link, and source timestamp in `sourceMetadata`.
+
+APIs:
+
+- `GET /api/workspace/candidates?status=new,ready,snoozed&projectId=...`
+- `POST /api/workspace/candidates` for manual/dev insertion
+- `POST /api/workspace/candidates/dev-seed` for local UI validation without integrations
+- `PATCH /api/workspace/candidates/:id/status`
+- `POST /api/workspace/candidates/:id/convert`
+
+### 4.1 `WorkspaceItem` (future unified model, in `packages/core/src/types.ts`)
 
 ```ts
 export type WorkspaceItemSource = "notion" | "slack" | "jira" | "manual" | "mcp";

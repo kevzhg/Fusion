@@ -167,6 +167,7 @@ import { registerFnBinaryRoutes } from "./routes/register-fn-binary-routes.js";
 import { registerUpdateCheckRoutes } from "./routes/register-update-check-routes.js";
 import { registerIntegratedRouters, registerIntegratedDevServerRouter } from "./routes/register-integrated-routers.js";
 import { registerApprovalRoutes } from "./routes/register-approval-routes.js";
+import { registerWorkspaceCandidateRoutes } from "./routes/register-workspace-candidate-routes.js";
 import { runGitCommand } from "./routes/resolve-diff-base.js";
 
 const TASK_DETAIL_ACTIVITY_LOG_LIMIT = 500;
@@ -1030,6 +1031,7 @@ export function createApiRoutes(store: TaskStore, options?: ServerOptions): Rout
   registerMessagingScriptRoutes(routeContext);
   registerGitGitHubRoutes(routeContext);
   registerFilesTerminalWorkspaceRoutes(routeContext);
+  registerWorkspaceCandidateRoutes(routeContext);
   registerAgentsProjectsNodesRoutes(routeContext);
   registerPluginsAutomationRoutes(routeContext);
   registerApprovalRoutes(routeContext);

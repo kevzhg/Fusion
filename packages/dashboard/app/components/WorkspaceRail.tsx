@@ -1,12 +1,15 @@
 import "./WorkspaceRail.css";
-import { useCallback, useState, type KeyboardEvent } from "react";
-import type { Task, TaskDetail } from "@fusion/core";
+import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
+import type { Task, TaskDetail, WorkspaceCandidateItem, WorkspaceCandidateStatus } from "@fusion/core";
 import { isColumn } from "@fusion/core";
+import { convertWorkspaceCandidate, fetchWorkspaceCandidates, seedWorkspaceCandidate, updateWorkspaceCandidateStatus } from "../api";
 
 type WorkspaceRailProps = {
   tasks: Task[];
   onOpenDetail: (task: Task | TaskDetail) => void;
   onPlanningMode?: (initialPlan: string) => void;
+  projectId?: string;
+  onCandidatesChanged?: () => Promise<void> | void;
 };
 
 const COLUMN_LABELS: Record<string, string> = {
@@ -28,6 +31,14 @@ const COLUMN_WEIGHT: Record<string, number> = {
 };
 
 const MAX_WORKSPACE_TASKS = 12;
+const CANDIDATE_STATUS_LABELS: Record<WorkspaceCandidateStatus, string> = {
+  new: "New",
+  ready: "Ready",
+  converted: "Converted",
+  dismissed: "Dismissed",
+  snoozed: "Snoozed",
+  ignored: "Ignored",
+};
 
 function getTaskTitle(task: Task): string {
   return task.title?.trim() || task.description?.trim().split("\n")[0] || task.id;
@@ -79,11 +90,65 @@ function sortWorkspaceTasks(tasks: Task[]): Task[] {
   });
 }
 
-export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode }: WorkspaceRailProps) {
+export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode, projectId, onCandidatesChanged }: WorkspaceRailProps) {
   const [composerValue, setComposerValue] = useState("");
+  const [candidates, setCandidates] = useState<WorkspaceCandidateItem[]>([]);
+  const [candidateError, setCandidateError] = useState<string | null>(null);
+  const [candidateBusyId, setCandidateBusyId] = useState<string | null>(null);
   const workspaceTasks = sortWorkspaceTasks(tasks).slice(0, MAX_WORKSPACE_TASKS);
   const trimmedComposerValue = composerValue.trim();
   const canStartPlanning = Boolean(onPlanningMode && trimmedComposerValue);
+
+  const loadCandidates = useCallback(async () => {
+    try {
+      setCandidateError(null);
+      setCandidates(await fetchWorkspaceCandidates(projectId, ["new", "ready", "snoozed"]));
+    } catch (error) {
+      setCandidateError(error instanceof Error ? error.message : "Failed to load workspace candidates");
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    void loadCandidates();
+  }, [loadCandidates]);
+
+  const handleCandidateStatus = useCallback(async (candidate: WorkspaceCandidateItem, status: WorkspaceCandidateStatus) => {
+    try {
+      setCandidateBusyId(candidate.id);
+      const snoozedUntil = status === "snoozed" ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : undefined;
+      await updateWorkspaceCandidateStatus(candidate.id, status, { projectId, snoozedUntil });
+      await loadCandidates();
+    } catch (error) {
+      setCandidateError(error instanceof Error ? error.message : "Failed to update workspace candidate");
+    } finally {
+      setCandidateBusyId(null);
+    }
+  }, [loadCandidates, projectId]);
+
+  const handleConvertCandidate = useCallback(async (candidate: WorkspaceCandidateItem) => {
+    try {
+      setCandidateBusyId(candidate.id);
+      await convertWorkspaceCandidate(candidate.id, { projectId });
+      await loadCandidates();
+      await onCandidatesChanged?.();
+    } catch (error) {
+      setCandidateError(error instanceof Error ? error.message : "Failed to convert workspace candidate");
+    } finally {
+      setCandidateBusyId(null);
+    }
+  }, [loadCandidates, onCandidatesChanged, projectId]);
+
+  const handleSeedCandidate = useCallback(async () => {
+    try {
+      setCandidateBusyId("seed");
+      await seedWorkspaceCandidate(projectId);
+      await loadCandidates();
+    } catch (error) {
+      setCandidateError(error instanceof Error ? error.message : "Failed to seed workspace candidate");
+    } finally {
+      setCandidateBusyId(null);
+    }
+  }, [loadCandidates, projectId]);
 
   const handleStartPlanning = useCallback(() => {
     if (!onPlanningMode || !trimmedComposerValue) return;
@@ -132,6 +197,51 @@ export function WorkspaceRail({ tasks, onOpenDetail, onPlanningMode }: Workspace
         >
           Start task chat
         </button>
+      </section>
+
+      <section className="workspace-candidates" aria-label="External candidate triage inbox">
+        <div className="workspace-candidates__heading-row">
+          <h3 className="workspace-candidates__title">External triage</h3>
+          <button
+            type="button"
+            className="btn btn-sm btn-secondary workspace-candidates__seed"
+            onClick={handleSeedCandidate}
+            disabled={candidateBusyId === "seed"}
+          >
+            Seed demo
+          </button>
+        </div>
+        <p className="workspace-candidates__hint">Review external messages/cards before sending them into Fusion.</p>
+        {candidateError ? <p className="workspace-candidates__error" role="alert">{candidateError}</p> : null}
+        {candidates.length > 0 ? (
+          <ul className="workspace-candidates__list">
+            {candidates.map((candidate) => {
+              const busy = candidateBusyId === candidate.id;
+              return (
+                <li key={candidate.id} className="workspace-candidate">
+                  <div className="workspace-candidate__topline">
+                    <span className="workspace-candidate__source">{candidate.source.label || candidate.source.provider}</span>
+                    <span className="workspace-candidate__status">{CANDIDATE_STATUS_LABELS[candidate.status]}</span>
+                  </div>
+                  <p className="workspace-candidate__title">Candidate: {candidate.title}</p>
+                  <p className="workspace-candidate__summary">{candidate.summary || candidate.body || candidate.suggestedAction || "No summary provided."}</p>
+                  <div className="workspace-candidate__meta">
+                    <span>{candidate.dedupeKey}</span>
+                    {candidate.sourceLink ? <a href={candidate.sourceLink} target="_blank" rel="noreferrer">Source</a> : null}
+                  </div>
+                  <div className="workspace-candidate__actions">
+                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => handleCandidateStatus(candidate, "ready")}>Ready</button>
+                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => handleConvertCandidate(candidate)}>Convert</button>
+                    <button type="button" className="btn btn-sm btn-secondary" disabled={busy} onClick={() => handleCandidateStatus(candidate, "snoozed")}>Snooze</button>
+                    <button type="button" className="btn btn-sm btn-secondary" disabled={busy} onClick={() => handleCandidateStatus(candidate, "dismissed")}>Dismiss</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="workspace-candidates__empty">No external candidates yet.</p>
+        )}
       </section>
 
       {workspaceTasks.length > 0 ? (
