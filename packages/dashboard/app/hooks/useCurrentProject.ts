@@ -57,14 +57,20 @@ export function useCurrentProject(
 
     async function loadFromGlobalSettings() {
       try {
-        const settings = await fetchGlobalSettings();
+        const settings = await Promise.race([
+          fetchGlobalSettings(),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("Global settings fetch timed out")), 5_000),
+          ),
+        ]);
 
         if (cancelled) return;
 
         // Build cache from settings
-        settingsCacheRef.current = settings.dashboardCurrentProjectIdByNode ?? {};
+        const cache = settings.dashboardCurrentProjectIdByNode ?? {};
+        settingsCacheRef.current = cache;
 
-        const savedProjectId = settingsCacheRef.current[nodeKey];
+        const savedProjectId = cache[nodeKey];
         if (savedProjectId) {
           // Try to find the saved project in available projects
           const found = availableProjects.find((p) => p.id === savedProjectId);

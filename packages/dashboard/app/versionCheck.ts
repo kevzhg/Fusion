@@ -152,9 +152,7 @@ export function installVersionCheck(): void {
   // Clear stale flag once a fresh page has rendered successfully.
   window.setTimeout(() => sessionStorage.removeItem(RELOAD_FLAG), 5_000);
   document.addEventListener("visibilitychange", () => {
-    void checkVersion();
-  });
-  window.addEventListener("focus", () => {
+    if (document.visibilityState !== "visible") return;
     void checkVersion();
   });
   // Initial check after load to catch tabs restored from bfcache.

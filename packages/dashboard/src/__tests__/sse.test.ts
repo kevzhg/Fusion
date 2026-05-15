@@ -298,7 +298,7 @@ describe("createSSE client cleanup", () => {
 
     expect(getActiveSSEConnections()).toBe(baseline + 1);
 
-    vi.advanceTimersByTime(4_999);
+    vi.advanceTimersByTime(119_999);
     expect(connection.res.end).not.toHaveBeenCalled();
     expect(getActiveSSEConnections()).toBe(baseline + 1);
 
@@ -313,10 +313,10 @@ describe("createSSE client cleanup", () => {
     const baseline = getActiveSSEConnections();
     const connection = openSseConnection("client-five");
 
-    vi.advanceTimersByTime(4_000);
+    vi.advanceTimersByTime(60_000);
     expect(markSSEClientAlive("client-five")).toBe(1);
 
-    vi.advanceTimersByTime(4_000);
+    vi.advanceTimersByTime(119_000);
     expect(connection.res.end).not.toHaveBeenCalled();
     expect(getActiveSSEConnections()).toBe(baseline + 1);
 

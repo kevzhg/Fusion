@@ -19,7 +19,7 @@ let highWaterMark = 0;
 let nextConnectionId = 1;
 
 const SSE_CLIENT_ID_MAX_LENGTH = 128;
-const SSE_CLIENT_STALE_MS = 5_000;
+const SSE_CLIENT_STALE_MS = 120_000;
 // If a client's outbound buffer exceeds this, treat the connection as stuck
 // and close it. Without this, res.write() silently queues into res.outputData
 // for a paused/backgrounded client, and every store event for every entity
