@@ -3,6 +3,7 @@ import type { Task, TaskDetail, Column as ColumnType, TaskCreateInput, GithubIss
 import { COLUMNS, DEFAULT_COLUMN, isColumn } from "@fusion/core";
 import { sortTasksForDisplayColumn } from "./taskSorting";
 import { Column } from "./Column";
+import { WorkspaceRail } from "./WorkspaceRail";
 import type { ToastType } from "../hooks/useToast";
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { fetchWorkflowSteps, type ModelInfo } from "../api";
@@ -230,44 +231,47 @@ export function Board({ tasks, projectId, maxConcurrent, onMoveTask, onPauseTask
           </button>
         ) : null}
       </div>
-      <main className="board" id="board">
-        {COLUMNS.map((col) => (
-          <Column
-            key={col}
-            column={col}
-            tasks={tasksByColumn[col]}
-            projectId={projectId}
-            maxConcurrent={maxConcurrent}
-            onMoveTask={onMoveTask}
-            onPauseTask={onPauseTask}
-            onOpenDetail={onOpenDetail}
-            addToast={addToast}
-            globalPaused={globalPaused}
-            onUpdateTask={onUpdateTask}
-            onRetryTask={onRetryTask}
-            onArchiveTask={onArchiveTask}
-            onUnarchiveTask={onUnarchiveTask}
-            onDeleteTask={onDeleteTask}
-            allTasks={tasks}
-            availableModels={availableModels}
-            onOpenDetailWithTab={onOpenDetailWithTab}
-            favoriteProviders={favoriteProviders}
-            favoriteModels={favoriteModels}
-            onToggleFavorite={onToggleFavorite}
-            onToggleModelFavorite={onToggleModelFavorite}
-            isSearchActive={isSearchActive}
-            taskStuckTimeoutMs={taskStuckTimeoutMs}
-            onOpenMission={onOpenMission}
-            lastFetchTimeMs={lastFetchTimeMs}
-            workflowStepNameLookup={workflowStepNameLookup}
-            blockerFanoutMap={blockerFanoutMap}
-            {...(col === "triage" ? { onQuickCreate, onNewTask, onPlanningMode, onSubtaskBreakdown } : {})}
-            {...(col === "in-review" ? { autoMerge, onToggleAutoMerge } : {})}
-            {...(col === "done" ? { onArchiveAllDone } : {})}
-            {...(col === "archived" ? { collapsed: archivedCollapsed, onToggleCollapse: handleToggleArchivedCollapse } : {})}
-          />
-        ))}
-      </main>
+      <div className="workspace-board-shell">
+        <WorkspaceRail tasks={tasks} onOpenDetail={onOpenDetail} />
+        <main className="board" id="board">
+          {COLUMNS.map((col) => (
+            <Column
+              key={col}
+              column={col}
+              tasks={tasksByColumn[col]}
+              projectId={projectId}
+              maxConcurrent={maxConcurrent}
+              onMoveTask={onMoveTask}
+              onPauseTask={onPauseTask}
+              onOpenDetail={onOpenDetail}
+              addToast={addToast}
+              globalPaused={globalPaused}
+              onUpdateTask={onUpdateTask}
+              onRetryTask={onRetryTask}
+              onArchiveTask={onArchiveTask}
+              onUnarchiveTask={onUnarchiveTask}
+              onDeleteTask={onDeleteTask}
+              allTasks={tasks}
+              availableModels={availableModels}
+              onOpenDetailWithTab={onOpenDetailWithTab}
+              favoriteProviders={favoriteProviders}
+              favoriteModels={favoriteModels}
+              onToggleFavorite={onToggleFavorite}
+              onToggleModelFavorite={onToggleModelFavorite}
+              isSearchActive={isSearchActive}
+              taskStuckTimeoutMs={taskStuckTimeoutMs}
+              onOpenMission={onOpenMission}
+              lastFetchTimeMs={lastFetchTimeMs}
+              workflowStepNameLookup={workflowStepNameLookup}
+              blockerFanoutMap={blockerFanoutMap}
+              {...(col === "triage" ? { onQuickCreate, onNewTask, onPlanningMode, onSubtaskBreakdown } : {})}
+              {...(col === "in-review" ? { autoMerge, onToggleAutoMerge } : {})}
+              {...(col === "done" ? { onArchiveAllDone } : {})}
+              {...(col === "archived" ? { collapsed: archivedCollapsed, onToggleCollapse: handleToggleArchivedCollapse } : {})}
+            />
+          ))}
+        </main>
+      </div>
     </>
   );
 }

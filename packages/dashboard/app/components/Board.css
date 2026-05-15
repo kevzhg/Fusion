@@ -1,3 +1,9 @@
+.workspace-board-shell {
+  display: flex;
+  min-height: 0;
+  height: 100%;
+}
+
 .board-freshness-bar {
   display: flex;
   align-items: center;

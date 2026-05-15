@@ -160,6 +160,56 @@ describe("Board", () => {
     }
   });
 
+  it("renders a Workspace rail with existing Fusion task signals", () => {
+    renderBoard({
+      tasks: [
+        {
+          id: "FN-001",
+          title: "Build workspace shell",
+          description: "Workspace task",
+          column: "in-progress",
+          dependencies: [],
+          steps: [],
+          currentStep: 0,
+          assignedAgentId: "agent-kev",
+          log: [],
+          createdAt: "2024-01-01T00:00:00.000Z",
+          updatedAt: new Date().toISOString(),
+        } as Task,
+      ],
+    });
+
+    expect(screen.getByRole("complementary", { name: "Workspace" })).toBeDefined();
+    expect(screen.getByText("Workspace")).toBeDefined();
+    expect(screen.getByText("Fusion work")).toBeDefined();
+    expect(screen.getByRole("button", { name: /Open FN-001: Build workspace shell/ })).toBeDefined();
+    expect(screen.getByText("In progress")).toBeDefined();
+    expect(screen.getByText("Agent agent-kev")).toBeDefined();
+  });
+
+  it("opens an existing Workspace task using the existing detail handler", () => {
+    const onOpenDetail = vi.fn();
+    const task = {
+      id: "FN-002",
+      title: "Open from workspace",
+      description: "Open detail",
+      column: "todo",
+      dependencies: [],
+      steps: [],
+      currentStep: 0,
+      log: [],
+      createdAt: "2024-01-01T00:00:00.000Z",
+      updatedAt: "2024-01-02T00:00:00.000Z",
+    } as Task;
+
+    renderBoard({ tasks: [task], onOpenDetail });
+
+    fireEvent.click(screen.getByRole("button", { name: /Open FN-002: Open from workspace/ }));
+
+    expect(onOpenDetail).toHaveBeenCalledTimes(1);
+    expect(onOpenDetail).toHaveBeenCalledWith(task);
+  });
+
   it("falls back malformed task columns to triage instead of crashing", () => {
     const malformedTask = {
       id: "FN-404",
